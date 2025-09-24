@@ -1,0 +1,3495 @@
+	<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>28tasks</title>
+
+<!-- pdf.js для извлечения текста из PDF при импорте -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+<script>
+if(window.pdfjsLib){
+  try{ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js'; }catch(e){ console.warn('pdf.js worker error', e); }
+}
+</script>
+<style>
+:root{
+  --bg:#121212;
+  --panel:#111;
+  --accent:#2169EF;
+  --accent-rgb:219,67,158;
+  --text:#eee;
+  --card:#222;
+  --muted:#999;
+  --focus-green:#2169EF;
+  --block-font-size:16px;
+  --block-title-size:14px;
+  --sidebar-width:320px;
+  --song-sel-opacity:0.18;
+  --folder-sel-opacity:0.12;
+  --icon-small-size:22px;
+  --task-font-size: var(--block-font-size); /* по умолчанию берём размер блоков */
+  --task-font-weight: 400;                   /* сделай 700 если хочешь жирнее */
+  --task-font-style: normal;                 /* italic / normal */
+  --drag-opacity: 0.14;                      /* прозрачность подсветки при dnd */
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:Inter, "Helvetica Neue", Arial, sans-serif;overflow:hidden}
+body.light{background:#f6f6f6;color:#111}
+#app{display:flex;height:100vh;min-height:0}
+
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  src: url('fonts/MaterialSymbolsOutlined.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Material Icons Outlined';
+  src: url('fonts/MaterialIconsOutlined.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+}
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  font-size: 24px; /* можно менять */
+  display: inline-block;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+
+.material-icons-outlined {
+  font-family: 'Material Icons Outlined';
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  font-size: 24px;
+  display: inline-block;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+
+/* SIDEBAR */
+#sidebar{width:var(--sidebar-width);background:var(--panel);padding:12px;box-sizing:border-box;border-right:2px solid var(--accent);overflow:auto;transition:all .18s;flex-shrink:0;position:relative;z-index:2}
+body.light #sidebar{background:#fff;border-right-color:rgba(0,0,0,0.06)}
+.sidebar-header{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:8px}
+#sidebarTitle{margin:0;color:var(--accent);font-size:22px;margin-top:4px;margin-bottom:2px;margin-left:13px;font-weight:800;display:inline-block}
+
+/* unified buttons */
+.ctrl-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 10px;border-radius:28px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:var(--text);cursor:pointer;font-weight:700}
+body.light .ctrl-btn{border:1px solid rgba(0,0,0,0.06);color:#111;background:transparent}
+.btn-full {display:flex;align-items:center;gap:6px;width:100%;padding:10px 10px;font-size:14px;border-radius:28px;border:none;background:transparent;color:var(--accent);font-weight:700;margin-bottom:8px;text-align:left;cursor:pointer;}
+.body-btn{display:block;width:100%;padding:10px;border-radius:28px;border:1px solid rgba(0,0,0,0.06);background:transparent;color:var(--text);font-weight:700;text-align:center;cursor:pointer;margin-bottom:8px}
+body.light .body-btn{color:#111}
+.controls-row{display:flex;gap:8px;margin-top:12px;margin-bottom:28px;flex-wrap:wrap}
+.controls-row button:nth-child(1) { flex-grow: 3; }  /* первая */
+.controls-row button:nth-child(2) { flex-grow: 3; }  /* вторая в 2 раза шире */
+.controls-row button:nth-child(3) { flex-grow: 8; }  /* третья в 1 раза шире */
+#searchRow{display:none;margin-bottom:8px;gap:6px}
+#searchRow input{flex:1;padding:8px;border-radius:28px;border:1px solid rgba(255,255,255,0.06);background:#0b0b0b;color:var(--text)}
+body.light #searchRow input{background:#fff;color:#111;border:1px solid rgba(0,0,0,0.08)}
+#searchClear{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:18px;padding:0 6px}
+
+/* folders & songs */
+.folders{margin-top:22px}
+.folder {
+  display: flex;
+  flex-direction: column; /* чтобы элементы внутри (row, actions) были вертикально друг под другом */
+  padding-top: 12px;
+  padding-right: 8px;
+  padding-bottom: 5px;
+  padding-left: 6px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+}
+.folder:hover{background:rgba(255,255,255,0.02)}
+body.light .folder:hover{background:#f7f7f7}
+.folder.selected{background: rgba(var(--accent-rgb), var(--folder-sel-opacity)); border-color: rgba(var(--accent-rgb), calc(var(--folder-sel-opacity) * 0.6));}
+.folder-row {
+  display: flex;
+  align-items: center; 
+  justify-content: flex-start; /* выравнивание слева */
+  gap: 8px;
+  min-height: 32px; 
+}
+.folder-name {
+  flex: 1;
+  margin: 0;
+  min-height: 28px; /* фиксированная высота текста */
+  user-select: none;
+  word-break: break-word;
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 1.3;
+  display: flex;
+  align-items: center; 
+}
+.folder-actions {
+  display: flex;
+  gap: 6px;
+  color: #888;
+  opacity: 0.5;
+  align-items: center;
+  min-height: 32px;
+}
+
+/* songs */
+.songs-wrapper{padding-left:14px;margin-top:14px}
+.song-item{display:flex;align-items:center;justify-content:space-between;padding:8px;border-radius:28px;background:var(--card);margin-bottom:6px;margin-right:14px;cursor:pointer;transition:background .12s, box-shadow .12s;user-select:none;position:relative;z-index:3;pointer-events:auto}
+body.light .song-item{background:#f0f0f0}
+.song-item .song-left div {
+  font-size: 14px;
+  font-weight:500;
+  padding-left: 6px; /* отступ текста от левого края блока */
+}
+.song-item.selected{background: rgba(var(--accent-rgb), var(--song-sel-opacity)); border-color: rgba(var(--accent-rgb), calc(var(--song-sel-opacity) * 0.6));}
+body.light .song-item.selected{box-shadow: inset 0 0 0 3px rgba(var(--accent-rgb),0.06); border-left:4px solid var(--accent)}
+
+/* CONTENT */
+#content{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative;z-index:5}
+#topbar{display:flex;flex-direction:column;gap:8px;padding:12px;border-bottom:1px solid rgba(255,255,255,0.04);transition:all .14s}
+body.light #topbar{border-bottom:1px solid rgba(0,0,0,0.06)}
+#catalogToggleRow{display:flex;justify-content:flex-start;align-items:center;gap:8px}
+.catalog-toggle-btn{padding:6px 12px;border-radius:28px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:var(--text);cursor:pointer;font-weight:700;font-size:13px}
+.catalog-toggle-btn.accent{background:var(--accent);color:#fff;border-color:rgba(0,0,0,0.06)}
+.catalog-toggle-btn.green{background:var(--focus-green);color:#fff;border-color:rgba(0,0,0,0.06)}
+body.light .catalog-toggle-btn{border:1px solid rgba(0,0,0,0.06);color:#111;background:transparent}
+body.light .catalog-toggle-btn.accent{background:var(--accent);color:#fff;border-color:rgba(0,0,0,0.06)}
+#topbar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;  /* позволяет кнопкам переноситься на новую строку */
+}
+#songTitle {
+  margin: 0;
+  color: var(--accent);
+  font-size: 22px;
+  font-weight:800;
+  margin-left:2px;
+  width: 100%;
+  display: block;
+}
+#topbar-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap; /* чтобы кнопки не выходили за пределы */
+}
+.left-actions {
+  margin-left:2px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.small-btn {
+  padding: 6px 12px;
+  border-radius: 28px;
+  border: 1px solid rgba(255,255,255,0.06);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 700;
+
+  /* вот это добавляем */
+  display: inline-flex;
+  align-items: center;
+  gap: 6px; /* расстояние между иконкой и текстом */
+}
+body.light .small-btn{border:1px solid rgba(0,0,0,0.06);color:#111;background:transparent}
+.small-btn.save{background:#fff;color:var(--accent)}
+.small-btn.add{background:transparent}
+.font-controls{display:flex;gap:6px;align-items:center}
+.small-btn .material-symbols-outlined {
+  font-size: 18px;   /* размер иконки только для кнопок */
+  line-height: 1;
+  vertical-align: middle;
+}
+.small-btn.modal-icon {
+  display: inline-flex;       /* позволяет иконке и тексту быть в одном ряду */
+  align-items: center;        /* вертикально по центру */
+  justify-content: center;    /* горизонтально по центру */
+  gap: 6px;                   /* расстояние между иконкой и текстом */
+  font-size: 14px;            /* единый размер текста */
+  line-height: 1.2;           /* чтобы текст был вертикально по центру */
+  padding: 6px 12px;
+  min-height: 36px;           /* задаем минимальную высоту кнопки */
+}
+
+/* main scroll area */
+#mainScroll{flex:1;overflow:auto;padding:12px 14px;box-sizing:border-box}
+.add-block-top{display:block;margin-bottom:12px}
+.block{background:var(--card);padding: 12px 50px 12px 24px;border-radius:12px;margin-bottom:18px;position:relative}
+body.light .block{background:#fff}
+.block-title {
+  display: flex;           /* горизонтальный flex */
+  align-items: center;     /* вертикальное центрирование всех элементов */
+  justify-content: space-between; /* input слева, кнопки справа */
+  gap: 8px;
+  font-weight: 800;
+  color: var(--accent);
+  margin-bottom: 6px;
+  font-size: var(--block-title-size);
+}
+.block-type-input {
+  width: 100%;
+  padding: 4px 6px; /* сверху/снизу = 2px, слева/справа = 8px */
+  margin-top: 4px;  /* отступ сверху — от верхней границы блока */
+  margin-bottom: 4px; /* отступ снизу — до текстового поля */
+  border: none;
+  background: transparent;
+  color: var(--text); /* можно менять */
+  font-weight: 800;
+  font-size: var(--block-title-size);
+  cursor: text;
+}
+/* светлая тема */
+body.light .block-type-input {
+  color: #111;
+}
+/* при редактировании (фокус) — появляется рамка и фон */
+.block-type-input:focus {
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 6px;
+  background: rgba(255,255,255,0.05);
+  outline: none;
+}
+
+/* светлая тема при фокусе */
+body.light .block-type-input:focus {
+  background: rgba(0,0,0,0.04);
+  border-color: var(--accent);
+}
+.block-text{width:100%;min-height:60px;padding:8px;border-radius:12px;border:1px solid #444;background:#0b0b0b;color:var(--text);resize:vertical;outline:none;margin-top:6px;font-size:var(--block-font-size);white-space:pre-wrap;overflow-wrap:break-word}
+body.light .block-text{background:#fff;color:#111;border:1px solid rgba(0,0,0,0.06)}
+.block-chords{width:100%;padding:6px;border-radius:12px;border:1px solid #444;background:#0b0b0b;color:var(--text);resize:vertical;outline:none;margin-top:10px;font-size:var(--block-font-size);font-family:monospace;white-space:pre-wrap}
+body.light .block-chords{background:#fff;color:#111;border:1px solid rgba(0,0,0,0.06)}
+
+/* BPM / KEY meta */
+.song-meta{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.meta-field{display:flex;align-items:center;gap:6px}
+.meta-field input{width:110px;padding:8px;border-radius:12px;border:1px solid rgba(0,0,0,0.12);font-size:var(--block-font-size);font-weight:700;text-align:center;background:transparent;color:var(--text)}
+body.light .meta-field input{border:1px solid rgba(0,0,0,0.06);background:#fff;color:#111}
+.meta-field .meta-label{font-weight:700;font-size:14px;color:var(--muted);margin-left:6px}
+
+/* left controls */
+.left-block-actions{position:absolute;left:12px;top:8px;display:flex;flex-direction:column;gap:6px}
+.left-block-actions button{width:34px;height:34px;border-radius:12px;border:none;background:transparent;color:var(--muted);cursor:pointer}
+.left-block-actions button:hover{background:rgba(255,255,255,0.03);color:#fff}
+/* inline controls под текстом, над комментарием, выравнивание по левому краю */
+.inline-controls {
+  position: static;      /* убираем absolute */
+  display: flex;         /* горизонтальный ряд кнопок */
+  gap: 6px;              /* расстояние между кнопками */
+  margin-top: 8px;       /* отступ от текстового поля */
+  margin-bottom: 12px;    /* отступ до комментария (если есть) */
+  align-items: center;    /* вертикальное выравнивание кнопок по центру */
+}
+.icon-tiny {
+  width: 28px;
+  height: 28px;
+  border-radius: 12px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+}
+.icon-tiny:hover {
+  background: rgba(255, 255, 255, 0.03);
+  color: #fff;
+}
+
+/* comment */
+.comment-box{margin-top:8px;margin-left:8px;display:flex;gap:8px;align-items:flex-start}
+.comment-text {
+  flex: 1;
+  padding: 0;                /* нет внутреннего отступа по умолчанию */
+  border: none;              /* убираем рамку */
+  border-radius: 1px;
+  background: transparent;    /* прозрачный фон */
+  color: var(--text);         /* цвет как у обычного текста */
+  font-style: italic;
+  font-size: var(--block-title-size);
+  cursor: text;
+  outline: none;
+}
+
+/* светлая тема */
+body.light .comment-text {
+  color: #111;
+  background: transparent;
+}
+
+/* при фокусе (редактировании) */
+.comment-text:focus {
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 6px;               /* внутренний отступ только при редактировании */
+  background: rgba(255,255,255,0.05);
+  outline: none;
+}
+
+body.light .comment-text:focus {
+  border-color: var(--accent);
+  background: rgba(0,0,0,0.04);
+}
+
+/* tasks */
+#tasksHeader{margin-top:26px;margin-bottom:12px;color:var(--accent);display:flex;align-items:center;justify-content:space-between}
+.task{display:flex;flex-direction:column;gap:0px;padding:8px;border-radius:12px;background:var(--card);margin-bottom:8px}
+body.light .task{background:#fff}
+.task-main{display:flex;align-items:center;gap:8px;width:100%}
+.task .icon-small{width:var(--icon-small-size);height:var(--icon-small-size);font-size:12px}
+.task input[type="text"]{flex:1;padding:6px;border-radius:12px;border: none;background:transparent;color:var(--text)}
+body.light .task input[type="text"]{background:transparent;color:#111}
+
+/* task move controls - compact, no border */
+.task-move-controls{display:flex;flex-direction:column;gap:0px;margin-right:6px}
+.task-move-controls .icon-small{width:18px;height:18px;font-size:12px;padding:0;display:flex;align-items:center;justify-content:center;border:none;background:transparent;color: rgba(134, 134, 134, 0.4);opacity: 0.7;}
+.task-move-controls .icon-small:hover{color:#fff}
+
+/* subtasks nested */
+.subtasks-container{margin-left:36px;margin-top:0px;margin-bottom:0px;display:flex;flex-direction:column;gap:0px}
+.subtask-row{display:flex;align-items:center;gap:8px}
+.subtask-move-controls{display:flex;flex-direction:column;gap:0px;margin-right:6px}
+.subtask-move-controls .icon-small{width:18px;height:18px;font-size:11px;padding:0;display:flex;align-items:center;justify-content:center;border:none;background:transparent;color: rgba(134, 134, 134, 0.4);opacity: 0.5;}
+.subtask-delete{width:18px;height:18px;font-size:12px;padding:0;display:flex;align-items:center;justify-content:center;margin-left:6px}
+
+/* increase checkbox size for tasks area */
+#tasksList input[type="checkbox"]{width:18px;height:18px;transform:scale(1.2);margin-right:0px;margin-left:12px;}
+
+#tasksList input[type="checkbox"]:checked {accent-color: var(--accent);border-color: var(--accent);}
+
+/* small icons for songs/folders - no border and smaller */
+.icon-small{width:var(--icon-small-size);height:var(--icon-small-size);border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--muted);cursor:pointer;border:none;color:#888;opacity:0.5;background:transparent;padding:0;font-size:12px}
+.icon-small:hover{color:#fff}
+
+/* snackbar & modal */
+#snackbarWrap{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:1500;align-items:center}
+.snack{background:#222;padding:10px 14px;border-radius:12px;display:flex;align-items:center;gap:10px;box-shadow:0 6px 18px rgba(0,0,0,.6);min-width:260px}
+body.light .snack{background:#fff;color:#111}
+/* no close-x for bottom snack */
+.snack button{background:var(--accent);border:none;color:#000;padding:6px 10px;border-radius:6px;cursor:pointer;font-weight:700}
+
+/* modal */
+#modalOverlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);z-index:2000;padding:12px}
+#modalWindow{background:#222;padding:28px;border-radius:12px;width:720px;max-width:100%;box-shadow:0 0 20px rgba(0,0,0,0.7);position:relative}
+body.light #modalWindow{background:#fff;color:#111;border:1px solid rgba(0,0,0,0.06)}
+#modalClose{position:absolute;right:10px;top:8px;cursor:pointer;color:var(--muted);background:transparent;border:none;font-size:20px;z-index:3000}
+#modalMessage{margin-bottom:8px;font-size:16px;max-height:60vh;overflow:auto;padding-right:8px;white-space:pre-wrap}
+#modalInput{width:100%;padding:8px;font-size:16px;border-radius:12px;border:1px solid #333;background:#0b0b0b;color:var(--text);margin-bottom:8px}
+body.light #modalInput{background:#fff;color:#111;border:1px solid rgba(0,0,0,0.06)}
+.modal-actions {
+  display: flex;
+  justify-content: center; /* теперь по центру */
+  align-items: center;     /* вертикальное центрирование */
+  gap: 6px;                /* расстояние между кнопками */
+  flex-wrap: wrap;         /* перенос на маленьких экранах */
+}
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10;                     /* убираем автоматический зазор */
+}
+
+.modal-actions button {
+  flex: 1 1 50%;               /* ровно половина строки */
+  min-width: 120px;
+  margin-top: 6px;
+  border-radius: 28;            /* чтобы стык был аккуратный (опционально) */
+}
+
+.modal-actions button:nth-child(odd) {
+  border-right: 1px solid rgba(0,0,0,0.1); /* тонкая граница между парой */
+}
+
+/* muted text style for JSON copy/paste buttons */
+.small-btn.muted-text{ color: var(--muted); }
+
+/* green close button in palette */
+.palette-close{background:var(--focus-green);color:#fff;border:none;padding:8px 10px;border-radius:28px;cursor:pointer}
+
+/* palette grid: 6 items per row, responsive */
+.color-swatch-container {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr); /* ровно 6 в ряд на широких экранах */
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* сам квадрат цвета — занимает всю ячейку и остаётся квадратным */
+.color-swatch {
+  width: 100%;                /* занимает ширину колонки */
+  height: 39px;         /* фиксированная высота */
+  border-radius: 28px;
+  cursor: pointer;
+  transition: transform .12s ease, box-shadow .12s ease;
+  border: 1px solid rgba(0,0,0,0.08);
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,0.12);
+}
+
+/* hover / активное состояние */
+.color-swatch:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+}
+
+/* если хочешь пометить текущий выбранный цвет */
+.color-swatch.selected {
+  outline: 2px solid rgba(var(--accent-rgb), 0.95);
+  outline-offset: 2px;
+}
+
+/* bottom gap for mobile (content) */
+#bottomGap{height:40px}
+
+/* preview/print chords & blocks monospaced */
+pre.chords{font-family:monospace !important;white-space:pre-wrap;margin-top:10px;font-size:var(--block-font-size);font-weight:700;border:none;padding:0}
+pre, code {font-family: monospace !important;}
+
+/* SIDEBAR bottom spacer for mobile */
+#sidebarBottomSpacer{height:0}
+
+@media(max-width:720px){
+  #sidebar{width:100vw; height:100vh; position:relative}
+  #content{width:100vw; height:100vh}
+  .block{padding-left:24px;padding-right:52px;}
+  .block-text{white-space:pre;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .block-chords{white-space:pre;overflow-x:auto}
+
+  /* TOPBAR */
+  #topbar-controls {
+    flex-direction: row;
+    justify-content: space-between;
+    width: 100%;
+  }
+  #topbar-row{
+    flex-direction: column;
+    align-items: flex-start; /* название слева, кнопки снизу */
+    gap: 8px;
+  }
+  #songTitle{width:100%}
+.left-actions {
+    flex: 1;
+  }
+  .right-actions {
+    flex: 1;
+    justify-content: flex-end;
+  }
+  }
+
+  .task{padding:6px}
+  .subtasks-container{margin-left:28px}
+  #sidebarBottomSpacer{height:120px}
+  #bottomGap{height:150px}
+}
+
+/* ensure clickable elements are on top */
+#sidebar, #content {position:relative}
+
+/* --- move controls справа --- */
+
+/* для задач */
+.task-move-controls {
+  order: 2;         /* перенос вправо */
+  margin-left: 6px; /* отступ слева */
+  margin-right: 0;  /* убираем старый отступ справа */
+}
+
+/* для подзадач */
+.subtask-move-controls {
+  order: 2;         /* перенос вправо */
+  margin-left: 6px;
+  margin-right: 0;
+}
+
+.subtask-delete {
+  order: 1;         /* кнопка удаления перед кнопками вверх/вниз */
+}
+
+input, textarea {
+  outline: none;       /* отключает стандартное выделение */
+  box-shadow: none;    /* иногда браузеры рисуют тень при фокусе */
+}
+
+input:focus, textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+/* блок кнопок справа */
+.right-block-actions {
+  position: absolute;
+  top: 8px;        /* регулируй высоту, чтобы совпало с заголовком */
+  right: 8px;      /* отступ от правой границы */
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 2;
+}
+
+.right-block-actions button {
+  width: 34px;
+  height: 34px;
+  border-radius: 28px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.right-block-actions button:hover {
+  background: rgba(255,255,255,0.05);
+  color: #fff;
+}
+
+/* чтобы текст, комментарии и мини-кнопки не залезали на правые кнопки */
+.block-title,
+.block-text,
+.block-chords,
+.comment-box,
+.inline-controls {
+  margin-right: 50px;
+}
+
+.right-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* ---------- кнопка плюсик ---------- */
+/* Переменные — можно менять размер и смещение */
+:root {
+  --fab-size: 56px;         /* диаметр кнопки */
+  --fab-icon-size: 24px;    /* размер плюса */
+  --fab-offset-right: 16;   /* отступ от правого края сайдбара */
+  --fab-offset-bottom: 16;  /* отступ от низа сайдбара */
+  --fab-z: 1500;
+}
+
+/* убедимся, что sidebar имеет position (у тебя уже есть, но на всякий случай) */
+#sidebar { position: relative; }
+
+/* сам FAB — будет позиционироваться через JS как fixed */
+#fabNewSong {
+  position: fixed;           /* JS будет динамически ставить left/top */
+  width: var(--fab-size);
+  height: var(--fab-size);
+  border-radius: 16px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: var(--fab-icon-size);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.28);
+  cursor: pointer;
+  z-index: var(--fab-z);
+  transition: transform .16s ease, box-shadow .16s ease;
+  pointer-events: auto;
+  will-change: transform, left, top;
+}
+
+/* визуальный эффект на hover/active */
+#fabNewSong:hover { transform: scale(1.02); box-shadow: 0 10px 26px rgba(0,0,0,0.32); }
+#fabNewSong:active { transform: scale(0.92); }
+
+/* если нужно чуть подвинуть плюс вниз/вверх: (обычно не нужно) */
+/* #fabNewSong > .icon { transform: translateY(-1px); } */
+
+/* backdrop — не используем сейчас, но оставим стили на случай */
+#fabBackdrop {
+  position: fixed; inset:0; pointer-events:none; opacity:0; transition:opacity .2s; z-index: calc(var(--fab-z) - 1);
+}
+
+/* мобильный уменьшенный вариант (опционально) */
+@media (max-width: 420px) {
+  :root { --fab-size: 52px; --fab-icon-size: 26px; --fab-offset-right: 12; --fab-offset-bottom: 12; }
+}
+
+.material-symbols-outlined {
+  font-size: 18px;     /* подгони размер под свои small-btn */
+  line-height: 1;
+}
+
+.icon-tiny span.material-icons-outlined {
+  font-size: 16px;       /* размер иконки */
+  color: currentColor;   /* иконка меняет цвет вместе с текстом/темой */
+}
+.icon-tiny {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* общая стилизация для кнопок с иконкой */
+button.body-btn,
+button.small-btn,
+button.modal-icon {
+  display: inline-flex;        /* включаем flex */
+  align-items: center;         /* центрируем по вертикали */
+  justify-content: center;     /* можно убрать, если нужно текст слева */
+  gap: 6px;                    /* расстояние между иконкой и текстом */
+}
+
+button .material-symbols-outlined,
+button .material-icons-outlined {
+  font-size: 20px;             /* можно подогнать размер */
+  line-height: 1;
+}
+
+/* ===== Убираем системную подсветку при тапе на Android (и делаем подготовку под ripple) ===== */
+
+/* ТОЛЬКО интерактивные элементы — не трогаем input/textarea */
+button,
+.btn-full,
+.ctrl-btn,
+.body-btn,
+.small-btn,
+.icon-small,
+.song-item,
+.folder,
+#fabNewSong,
+.fab-option {
+  -webkit-tap-highlight-color: transparent; /* убирает синюю подсветку в Android WebView */
+  -webkit-touch-callout: none;               /* отключает системное меню при долгом тапе */
+  -webkit-user-select: none;                 /* нельзя выделять текст на кнопках при тапе */
+  user-select: none;
+  touch-action: manipulation;                /* улучшает отклик на касание */
+  -webkit-appearance: none;                  /* сброс нативных визуалов */
+}
+
+/* Некоторым элементам давать pointer-events: auto по-умолчанию (обычно не нужно) */
+button, .btn-full, .small-btn { pointer-events: auto; }
+
+/* На случай, если WebView рисует другой фон при active — перекрываем */
+button:active,
+.btn-full:active,
+.small-btn:active,
+.icon-small:active,
+.song-item:active,
+.folder:active {
+  background-color: inherit !important;
+  color: inherit !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Сохраняем фокус для клавиатурных пользователей (Accessibility) */
+button:focus { outline: none; }
+button:focus-visible { outline: 2px solid rgba(255,255,255,0.16); outline-offset: 2px; }
+
+html, body {
+  touch-action: manipulation; /* убирает двойное тап-зум и лишние жесты */
+}
+
+/* подсветка поиска */
+#searchRow { transition: box-shadow .22s ease, border-color .22s ease; }
+#searchRow input {
+  transition: box-shadow .73s ease, border-color .22s ease;
+  border:1px solid rgba(0,0,0,0.06);
+  border-radius:28px;
+  padding:8px 10px;
+}
+
+/* активный (поиск открыт) */
+#searchRow.active input, #searchRow input:focus {
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.06);
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* лёгкая переливающаяся анимация (optional) */
+@keyframes searchFlow {
+  0% { background-position: 0% 50%;}
+  100% { background-position: 100% 50%;}
+}
+#searchRow.active input.search-shimmer {
+  background-image: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.04), rgba(255,255,255,0));
+  background-size:200% 100%;
+  animation: searchFlow 3s linear infinite;
+}
+
+/* ---- подсветка текста отрывка ---- */
+.block-text {
+  transition: box-shadow .73s ease, border-color .22s ease;
+}
+
+/* при фокусе — как у поиска */
+.block-text:focus {
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.06);
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* Анимированная подсветка для названия отрывка и комментария */
+.block-type-input, .comment-text {
+  border: none;           /* по умолчанию рамки нет */
+  background: transparent; /* прозрачный фон */
+  transition: box-shadow .22s ease, border-color .22s ease;
+}
+
+
+.block-type-input.focus-shimmer,
+.comment-text.focus-shimmer {
+  border-radius: 12px;
+  border: 1px solid var(--accent);  /* тонкая рамка */
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.10);
+  background-image: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.04), rgba(255,255,255,0));
+  background-size: 200% 100%;
+  animation: shimmerFocus 3s linear infinite;
+}
+
+/* ===== BPM big round button ===== */
+/* можно менять переменные: --bpm-size, --bpm-bg, --bpm-color, --bpm-shadow */
+:root {
+  --bpm-size: 120px;
+  --bpm-bg: var(--accent);
+  --bpm-color: #fff;
+  --bpm-shadow: 0 8px 26px rgba(0,0,0,0.25);
+}
+
+.big-round-btn {
+  width: var(--bpm-size);
+  height: var(--bpm-size);
+  border-radius: 50%;
+  border: none;
+  background: var(--bpm-bg);
+  color: var(--bpm-color);
+  font-size: 16px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  box-shadow: var(--bpm-shadow);
+  transition: transform .12s ease, box-shadow .12s ease, background .12s ease;
+}
+.big-round-btn:active { transform: scale(0.96); }
+.big-round-btn:focus { outline: none; box-shadow: 0 0 0 4px rgba(0,0,0,0.06); }
+
+/* адаптив: на маленьких экранах чуть меньше */
+@media (max-width:420px){
+  :root { --bpm-size: 100px; }
+}
+
+/* подсказки для drag/drop */
+.subtask-row.drag-over { background: rgba(255,255,255,var(--drag-opacity)); }
+.subtask-row.dragging { opacity: 0.6; }
+
+/* special inline "add subtask" row */
+.add-sub-row {
+  display: flex;
+  justify-content: center;  /* центр по горизонтали */
+  align-items: center;      /* центр по вертикали */
+  cursor: pointer;
+  opacity: 0.69;
+  padding: 0px;
+  border-radius: 8px;
+}
+.add-sub-row .material-symbols-outlined {
+  font-size: 14px;
+}
+
+
+</style>
+
+<style>
+  #addTaskTopList {
+    margin-top: 0px;   /* отступ сверху */
+    margin-bottom: 16px;/* отступ снизу */
+  }
+  #addTaskUnderList {
+    margin-top: 16px;   /* отступ сверху */
+    margin-bottom: 10px;/* отступ снизу */
+  }
+</style>
+<style>
+/* --- 28tasks: гарантируем видимость текста в textarea задач --- */
+.task-textarea, .subtask-textarea {
+  color: var(--text) !important;        /* главное: использовать переменную --text */
+  background: transparent !important;
+  box-sizing: border-box;
+  padding-left: 8px;
+  padding-right: 8px;
+  /* минимальные значения, используют переменную размера шрифта */
+  font-size: var(--task-font-size, 16px) !important;
+  line-height: 1.2;
+  border: none;
+  resize: none;
+  overflow: hidden;
+  display: flex;
+}
+
+/* Если активна дневная тема — принудительно делаем текст темным */
+body.light .task-textarea,
+body.light .subtask-textarea {
+  color: #111 !important;
+}
+
+.drag-handle { cursor: grab; opacity: 0.65; display:flex; align-items:center; justify-content:center; width:36px; height:36px; }
+.subtask-row.dragging { opacity: 0.6; }
+.subtask-row.drag-over { background: rgba(0,0,0,0.06) !important; } 
+@media (prefers-color-scheme: dark) {
+  .subtask-row.drag-over { background: rgba(255,255,255,0.06) !important; }
+}
+
+.subtask-row.dragging {
+  opacity: 0.8;
+  transform: scale(1.02);           /* чуть увеличиваем */
+  background: rgba(0,0,0,0.08);     /* серый фон (день) */
+}
+.subtask-row.drag-over-line::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+}
+
+body.dark .subtask-row.dragging {
+  background: rgba(255,255,255,0.08);
+}
+
+.task-row, .subtask-row {
+  transition: all 0.3s ease; /* плавность */
+}
+.task-row.new, .subtask-row.new {
+  animation: fadeInScale var(--anim-duration, 0.3s) ease;
+}
+@keyframes fadeInScale {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.task-row.removing, .subtask-row.removing {
+  animation: fadeOutScale var(--anim-duration, 0.3s) ease forwards;
+}
+@keyframes fadeOutScale {
+  from { opacity: 1; transform: scale(1); }
+  to   { opacity: 0; transform: scale(0.9); height:0; margin:0; padding:0; }
+}
+
+.task-row.done, .subtask-row.done {
+  opacity: 0.86; /* текст тусклее */
+  animation: bounceDone 0.3s ease;
+}
+@keyframes bounceDone {
+  0% { transform: scale(1); }
+  40% { transform: scale(0.95); }
+  70% { transform: scale(1.02); }
+  100% { transform: scale(1); }
+}
+
+</style>
+
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar" class="panel" aria-label="Каталог">
+      <div class="sidebar-header">
+        <h2 id="sidebarTitle">28tasks</h2>
+      </div>
+
+      <div id="catalogSection">
+        <button id="addFolderBtn" class="btn-full"><span class="material-symbols-outlined">create_new_folder</span>Новый проект</button>
+        <button id="addSongBtn" class="btn-full"><span class="material-symbols-outlined">docs_add_on</span>Новый список</button>
+
+        <div id="searchRow">
+          <input id="searchInput" placeholder="Списки или задачи..." />
+          <button id="searchClear">×</button>
+        </div>
+
+        <div class="controls-row">
+          <button id="searchBtn" class="ctrl-btn"><span class="material-symbols-outlined">manage_search</span> Поиск</button>
+          <button id="viewBtn" class="ctrl-btn" title="Настроить внешний вид">
+            <span class="material-symbols-outlined">palette</span> Вайб 
+          </button>
+          <button id="syncBtn" class="ctrl-btn"><span class="material-symbols-outlined">sync_desktop</span> Синхронизация</button>
+        </div>
+
+<div id="paletteModal" style="display:none;margin-bottom:10px" class="modal-small" aria-hidden="true">
+
+  <div class="color-swatch-container">
+    <!-- квадратики с цветами -->
+            <div class="color-swatch" data-color="#DB439E" style="background:#DB439E"; onclick="setAccentColor('#DB439E')"></div>
+            <div class="color-swatch" data-color="#E5543D" style="background:#E5543D"; onclick="setAccentColor('#E5543D')"></div>
+            <div class="color-swatch" data-color="#7ED67E" style="background:#7ED67E"; onclick="setAccentColor('#7ED67E')"></div>
+            <div class="color-swatch" data-color="#729CEA" style="background:#729CEA"; onclick="setAccentColor('#729CEA')"></div>
+            <div class="color-swatch" data-color="#9E7B5B" style="background:#9E7B5B"; onclick="setAccentColor('#9E7B5B')"></div>
+            <div class="color-swatch" data-color="#BC7ADB" style="background:#BC7ADB"; onclick="setAccentColor('#BC7ADB')"></div>
+            <div class="color-swatch" data-color="#631E48" style="background:#631E48"; onclick="setAccentColor('#631E48')"></div>
+            <div class="color-swatch" data-color="#B54230" style="background:#B54230"; onclick="setAccentColor('#B54230')"></div>
+            <div class="color-swatch" data-color="#246327" style="background:#246327"; onclick="setAccentColor('#246327')"></div>
+            <div class="color-swatch" data-color="#2169EF" style="background:#2169EF"; onclick="setAccentColor('#2169EF')"></div>
+            <div class="color-swatch" data-color="#3F3124" style="background:#3F3124"; onclick="setAccentColor('#3F3124')"></div>
+            <div class="color-swatch" data-color="#581284" style="background:#581284"; onclick="setAccentColor('#581284')"></div>
+  </div>
+
+  <!-- Переносим кнопки вниз -->
+  <div style="display:flex;justify-content:flex-start;align-items:center;gap:8px;margin-top:18px">
+    <button id="themeToggle" class="small-btn" title="День/Ночь">дневной режим</button>
+    <button id="paletteClose" class="palette-close" title="Закрыть">×</button>
+  </div>
+</div>
+
+        <div id="folders" class="folders" role="list"></div>
+
+        <!-- Импорт в отдельной строк -->
+        <div style="margin-top:12px;display:flex;flex-direction:row;gap:8px">
+          <button id="importSongTextBtn" class="ctrl-btn" style="flex:1"><span class="material-symbols-outlined">lyrics</span>Импортировать список задач</button>
+        </div>
+
+        <!-- Собрать сет-лист отдельная строка -->
+        <div style="margin-top:8px;display:flex;flex-direction:row;gap:8px">
+          <button id="assembleSetlistBtn" class="ctrl-btn" style="flex:1"><span class="material-symbols-outlined">featured_play_list</span>Собрать сет-лист</button>
+        </div>
+
+        <div style="margin-top:2px;display:flex;gap:8px">
+          <button id="aboutBtn" class="body-btn" style="flex:1"><span class="material-symbols-outlined">article_person</span>Об авторе</button>
+          <button id="instructionBtn" class="body-btn" style="flex:1"><span class="material-symbols-outlined">info</span>О сервисе</button>
+        </div>
+
+        <!-- Кто это сделал? -->
+        <div style="margin-top:12px">
+          <button id="resetBtn" class="body-btn" style="flex:1"><span class="material-symbols-outlined">delete_sweep</span>Стереть все данные</button>
+        </div>
+
+        <!-- bottom spacer for mobile so controls are not covered by address bar -->
+        <div id="sidebarBottomSpacer"></div>
+      </div>
+
+      <input id="importFileInput" type="file" accept=".json,.songproj,.jsn,application/json" style="display:none" />
+      <input id="importSongFileInput" type="file" accept=".txt, .pdf, text/plain, application/pdf" style="display:none" />
+     <!-- Floating Action Button -->
+     <button id="fabNewSong" aria-label="Новый список"><span class="material-symbols-outlined">add</span></button>
+
+    </aside>
+
+    <main id="content" aria-live="polite">
+
+<div id="topbar">
+  <!-- Строка с названием -->
+  <h1 id="songTitle">Выберите список или создайте новый</h1>
+
+
+<div id="topbar-controls">
+  <div class="left-actions">
+    <button id="toggleCatalogBtn" class="catalog-toggle-btn">На весь экран</button>
+  </div>
+  <div class="right-actions">
+    <div class="font-controls">
+      <button id="fontInc" class="small-btn" title="Увеличить шрифт">
+        <span class="material-symbols-outlined">text_increase</span>
+      </button>
+      <button id="fontDec" class="small-btn" title="Уменьшить шрифт">
+        <span class="material-symbols-outlined">text_decrease</span>
+      </button>
+    </div>
+<button id="previewBtnTop" class="small-btn" title="Предпросмотр">
+  <span class="material-symbols-outlined">fullscreen</span>
+</button>
+    <button id="saveTextBtn" class="small-btn" title="Поделиться">
+      <span class="material-symbols-outlined">share</span>
+    </button>
+  </div>
+</div>
+</div>
+
+      <div id="mainScroll">
+        <div class="add-block-top">
+          <button id="addBlockTopBtn" class="small-btn add"><span class="material-symbols-outlined">add</span> Новый отрывок</button>
+        </div>
+
+        <div id="songMetaContainer"></div>
+        <div id="blocksContainer"></div>
+
+        <div style="margin:8px 0">
+          <button id="addBlockBottomBtn" class="small-btn add"><span class="material-symbols-outlined">add</span> Новый отрывок</button>
+        </div>
+
+        <div>
+          <h2 id="tasksHeader" style="display:none">Задачи</h2>
+        </div>
+
+        <div id="tasksToolbar" style="margin-bottom:8px;display:none"></div>
+
+        <div id="tasksList"></div>
+
+        <div style="margin-top:8px">
+          <button id="addTaskUnderList" class="small-btn add"><span class="material-symbols-outlined">add_circle</span> Добавить задачу</button>
+        </div>
+
+<div id="progressWrap" style="margin-top:28px;display:none">
+  <div style="font-weight:700;margin-bottom:6px">Прогресс по списку:</div>
+  <div class="progress-bar" style="width:100%;height:10px;border-radius:28px;background:rgba(255,255,255,0.06)">
+    <div class="progress-fill" style="width:0%;height:100%;border-radius:28px;background:var(--accent);transition:width .24s ease"></div>
+  </div>
+  <div id="progressCounter" style="font-size:12px;color:var(--muted);margin-top:6px">(0/0)</div>
+</div>
+<div id="bottomGap"></div>
+
+      </div>
+    </main>
+  </div>
+
+  <div id="snackbarWrap"></div>
+
+  <!-- modal -->
+  <div id="modalOverlay" role="dialog" aria-modal="true">
+    <div id="modalWindow">
+      <button id="modalClose" title="Закрыть">×</button>
+      <div id="modalMessage"></div>
+      <textarea id="modalInput" style="display:none"></textarea>
+      <div class="modal-actions" id="modalActions"></div>
+    </div>
+  </div>
+
+<script>
+/* ===========================
+   State & helpers
+   =========================== */
+const STORAGE_KEY = 'song_editor_v_final_v5';
+const ACCENT_KEY = 'song_editor_accent_final_v5';
+const THEME_KEY  = 'song_editor_theme_final_v5';
+const FONT_KEY   = 'song_editor_font_final_v5';
+let folders = [], songs = [];
+let currentFolderId = null, currentSongId = null;
+let searchActive=false, searchQuery='';
+let paletteVisible=false;
+let catalogHidden=false;
+let lastDeleted = null;
+
+/* mobile detection */
+function isMobile(){ return window.innerWidth <= 720; }
+
+/* utilities */
+function uid(pref='id'){ return pref + '_' + Math.random().toString(36).slice(2,9); }
+function hexToRgb(hex){
+  if(!hex) return '255,106,0';
+  hex = hex.replace('#','').trim();
+  if(hex.length === 3) hex = hex.split('').map(c=>c+c).join('');
+  const bigint = parseInt(hex,16);
+  const r = (bigint >> 16) & 255;
+  const g = (bigint >> 8) & 255;
+  const b = bigint & 255;
+  return `${r},${g},${b}`;
+}
+function sanitizeFilename(name){ if(!name) return ''; return name.replace(/[\\\/:*?"<>|]/g,'').replaceAll('\n',' ').trim(); }
+function escapeHtml(s){ return String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+/* persistence */
+function save(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({folders,songs}));
+  localStorage.setItem(ACCENT_KEY, getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+  localStorage.setItem(THEME_KEY, document.body.classList.contains('light') ? 'light' : 'dark');
+  localStorage.setItem(FONT_KEY, JSON.stringify({
+    block: getComputedStyle(document.documentElement).getPropertyValue('--block-font-size'),
+    title: getComputedStyle(document.documentElement).getPropertyValue('--block-title-size')
+  }));
+}
+function load(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(raw){
+    try{ const d = JSON.parse(raw); folders = d.folders||[]; songs = d.songs||[]; }catch(e){ folders=[]; songs=[]; }
+  }
+  if(!folders.length){
+    // first-run default per spec
+    folders = [{ id: uid('f'), name: 'Добро пожаловать', collapsed:false }];
+    const s = {
+      id: uid('s'),
+      folderId: folders[0].id,
+      title: 'Сортируйте списки по проектам',
+      bpm: '', key: '',
+      blocks: [
+      { id: uid('b'), type: 'Куплеты и припевы — отдельно', text: 'Справа сверху можно добавить\nаккорды или табы,\nслева — двигать или\nдублировать отрывок\n\nК каждому можно\nдобавить комментарии', comment: undefined, chords:'', chordsVisible:false },
+      { id: uid('b'), type: 'Меняйте местами, если хочется', text: 'Сверху можно поменять\nразмер шрифта,\nдобавить BPM и тональность\n\nМожно сохранить текст\nв файл и распечатать\nсо всеми комментариями\nи пометками.\n\nВнизу место для списка\nзадач по песне.', comment: undefined, chords:'', chordsVisible:false }
+      ],
+      tasks: [
+        { id: uid('t'), text: 'Создавайте списки задач', done:false, subtasks: [{ id: uid('st'), text: 'С подзадачами, если нужно', done:true }] },
+        { id: uid('t'), text: 'Задачи можно двигать', done:false, subtasks: [] }
+      ]
+    };
+    songs = [s];
+    currentFolderId = folders[0].id;
+    currentSongId = s.id;
+  }
+  folders.forEach(f=>{ if(f.collapsed===undefined) f.collapsed=false; });
+  songs.forEach(s=>{ if(!s.blocks) s.blocks=[]; if(!s.tasks) s.tasks=[]; if(s.bpm===undefined) s.bpm=''; if(s.key===undefined) s.key=''; });
+
+  const accent = localStorage.getItem(ACCENT_KEY) || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  document.documentElement.style.setProperty('--accent', accent);
+  document.documentElement.style.setProperty('--accent-rgb', hexToRgb(accent));
+
+  const th = localStorage.getItem(THEME_KEY);
+  if(th==='light'){ document.body.classList.add('light'); document.getElementById('themeToggle').textContent='дневной режим'; document.documentElement.style.setProperty('--song-sel-opacity','0.22'); }
+  else { document.body.classList.remove('light'); document.getElementById('themeToggle').textContent='дневной режим'; document.documentElement.style.setProperty('--song-sel-opacity','0.18'); }
+
+  const font = localStorage.getItem(FONT_KEY);
+  if(font){
+    try{
+      const f = JSON.parse(font);
+      if(f.block) document.documentElement.style.setProperty('--block-font-size', f.block);
+      if(f.title) document.documentElement.style.setProperty('--block-title-size', f.title);
+    }catch(e){}
+  }
+}
+load();
+
+/* apply sidebar visibility */
+const sidebarEl = document.getElementById('sidebar');
+const toggleBtn = document.getElementById('toggleCatalogBtn');
+
+/* Ensure button displays correct text and accent style */
+function setToggleBtnState(){
+  if(catalogHidden){
+    toggleBtn.innerHTML = '<span class="material-symbols-outlined">list</span>';
+    toggleBtn.classList.add('accent'); toggleBtn.classList.remove('green');
+  } else {
+    toggleBtn.textContent = 'На весь экран';
+    toggleBtn.classList.remove('accent'); toggleBtn.classList.remove('green');
+  }
+}
+
+/* apply catalog visibility */
+function applyCatalogState(){
+  if(catalogHidden){
+    sidebarEl.style.display = 'none';
+    // button shows 'Назад к трекам' with accent
+    setToggleBtnState();
+  } else {
+    sidebarEl.style.display = '';
+    setToggleBtnState();
+  }
+  save();
+}
+applyCatalogState();
+
+/* ================
+   Modal helpers
+   ================ */
+const modalOverlay = document.getElementById('modalOverlay');
+const modalMessage = document.getElementById('modalMessage');
+const modalInput = document.getElementById('modalInput');
+const modalActions = document.getElementById('modalActions');
+const modalCloseBtn = document.getElementById('modalClose');
+let modalResolver = null, modalKeyHandler = null;
+function closeModal(){
+  modalOverlay.style.display='none';
+  modalActions.innerHTML=''; modalInput.value=''; modalInput.style.display='none'; modalMessage.innerHTML='';
+  if(modalKeyHandler){ document.removeEventListener('keydown', modalKeyHandler); modalKeyHandler=null; }
+  if(modalResolver){ modalResolver=null; }
+  modalCloseBtn.style.display='block';
+}
+modalCloseBtn.onclick = ()=>{ if(modalResolver) modalResolver({btn:null,input:null}); closeModal(); };
+function showModal(options){
+  modalMessage.innerHTML = options.message || '';
+  modalActions.innerHTML = '';
+  if(options.input){
+    modalInput.style.display = 'block';
+    modalInput.value = options.defaultValue || '';
+    setTimeout(()=> modalInput.focus(), 60);
+  } else {
+    modalInput.style.display = 'none';
+  }
+  (options.buttons || []).forEach(b=>{
+    const btn = document.createElement('button');
+    btn.className = 'small-btn ' + (b.className || '');
+    btn.innerHTML = b.label;
+    btn.dataset.value = typeof b.value === 'undefined' ? b.label : b.value;
+    if(b.bold) btn.style.fontWeight = '800';
+    if(b.color === 'danger') btn.style.background = '#e74c3c';
+    btn.onclick = ()=>{ 
+      const ret = { btn: b.value, input: modalInput.value };
+      if(modalResolver) modalResolver(ret);
+      closeModal();
+    };
+    modalActions.appendChild(btn);
+  });
+  modalOverlay.style.display = 'flex';
+  modalKeyHandler = function(e){
+    if(e.key === 'Escape'){ if(modalResolver) modalResolver({btn:null,input:null}); closeModal(); }
+    if(e.key === 'Enter' && options.input){
+      const btns = Array.from(modalActions.querySelectorAll('button'));
+      let okBtn = btns.find(x=>String(x.dataset.value) === '__ok__');
+      if(!okBtn) okBtn = btns[btns.length-1];
+      if(okBtn){ okBtn.click(); }
+      else { if(modalResolver) modalResolver({btn:'__ENTER__', input: modalInput.value}); closeModal(); }
+    }
+  };
+  document.addEventListener('keydown', modalKeyHandler);
+  return new Promise(res=>{ modalResolver = res; });
+}
+async function openPrompt(message, defaultValue=''){
+  const r = await showModal({message, input:true, defaultValue, buttons:[{label: '<span class="material-symbols-outlined">close</span> Отмена', value:null},{label:'<span class="material-symbols-outlined">check</span> OK', value:'__ok__', bold:true}]});
+  if(!r) return null;
+  if(r.btn === '__ok__' || (r.btn === '__ENTER__')) return r.input;
+  return null;
+}
+async function openConfirm(message){
+  const r = await showModal({message, input:false, buttons:[{label:'<span class="material-symbols-outlined">close</span> Отмена', value:false},{label:'<span class="material-symbols-outlined">delete_forever</span> Удалить', value:true, color:'danger'}]});
+  return r && r.btn === true;
+}
+async function showModalWithButtons(message, buttons=[]){
+  const r = await showModal({message, input:false, buttons});
+  return r ? r.btn : null;
+}
+/* Undo-style modal with undo button (undo not red) */
+async function showUndoModal(message, undoFn){
+  modalMessage.textContent = message;
+  modalActions.innerHTML = '';
+  modalInput.style.display = 'none';
+  modalCloseBtn.style.display = 'block';
+  modalOverlay.style.display = 'flex';
+
+  const okBtn = document.createElement('button'); okBtn.className='small-btn modal-icon'; okBtn.innerHTML='<span class="material-symbols-outlined">thumb_up</span> Всё окей, идём дальше'; okBtn.style.fontWeight='700';
+  const undoBtn = document.createElement('button'); undoBtn.className='small-btn modal-icon'; undoBtn.innerHTML='<span class="material-symbols-outlined">undo</span> Ой, отменить';
+  undoBtn.style.background = ''; undoBtn.style.color = '';
+
+  modalActions.appendChild(okBtn);
+  modalActions.appendChild(undoBtn);
+
+  return new Promise(res=>{
+    okBtn.onclick = ()=>{
+      closeModal();
+      showSnack('Удалено');
+      res('deleted');
+    };
+    undoBtn.onclick = ()=>{
+      try{ undoFn(); }catch(e){ console.error(e); }
+      closeModal();
+      save(); renderFld(); renderCnt();
+      showSnack('Действие отменено');
+      res('undone');
+    };
+  });
+}
+
+/* Snackbar */
+function showSnack(text, timeout=4000){
+  const wrap = document.getElementById('snackbarWrap');
+  const el = document.createElement('div'); el.className='snack';
+  const d = document.createElement('div'); d.textContent = text;
+  el.appendChild(d);
+  wrap.appendChild(el);
+  setTimeout(()=>{ try{ el.remove(); }catch(e){} }, timeout);
+}
+
+// Вспомогательная функция для иконок Material
+function makeIcon(name, title, size = '20px'){
+  const el = document.createElement('span');
+  el.className = 'material-symbols-outlined icon-small';
+  el.textContent = name;
+  el.title = title;
+  el.style.fontSize = size; // можно передавать размер
+  return el;
+}
+
+/* ===========================
+   Render folders & songs
+   =========================== */
+function renderFld(){
+  const container = document.getElementById('folders'); container.innerHTML = '';
+  if(searchActive && searchQuery.trim()){
+    const q = searchQuery.trim().toLowerCase();
+    const folderMatches = folders.filter(f => f.name.toLowerCase().includes(q));
+    if(folderMatches.length){ folderMatches.forEach(f=> container.appendChild(createFolderEl(f,true))); return; }
+    const matched = songs.filter(s=>{
+      if(s.title && s.title.toLowerCase().includes(q)) return true;
+      // поиск по текстовым блокам (старое поведение)
+      if(s.blocks) for(const b of s.blocks) if(b.text && b.text.toLowerCase().includes(q)) return true;
+      // поиск по задачам (новое)
+      if(s.tasks){
+        for(const t of s.tasks){
+          if(t.text && t.text.toLowerCase().includes(q)) return true;
+          if(t.subtasks) for(const st of t.subtasks) if(st.text && st.text.toLowerCase().includes(q)) return true;
+        }
+      }
+      return false;
+    });
+
+    matched.forEach(s=> container.appendChild(createSongSimpleElSearch(s,q)));
+    return;
+  }
+  folders.forEach(folder=> container.appendChild(createFolderEl(folder,false)));
+}
+
+function createFolderEl(folder, forceCollapsed){
+  const el = document.createElement('div'); el.className='folder' + (folder.id===currentFolderId ? ' selected' : '');
+  const row = document.createElement('div'); row.className='folder-row';
+  const cb = document.createElement('div'); cb.className='collapse-btn'; cb.textContent = folder.collapsed ? '▸' : '▾';
+  cb.onclick = (e)=>{ e.stopPropagation(); folder.collapsed = !folder.collapsed; save(); renderFld(); };
+  row.appendChild(cb);
+  const name = document.createElement('div'); name.className='folder-name'; name.textContent = folder.name;
+  name.onclick = ()=>{ currentFolderId = folder.id; currentSongId = null; renderFld(); renderCnt(); /* do not open editor on folder click */ };
+  row.appendChild(name);
+
+  const actions = document.createElement('div'); actions.className='folder-actions';
+  const up = makeIcon('arrow_drop_up', 'Вверх', '18px');
+  up.onclick = (e)=>{ e.stopPropagation(); moveFolderUp(folder.id); };
+  const down = makeIcon('arrow_drop_down', 'Вниз', '18px');
+  down.onclick = (e)=>{ e.stopPropagation(); moveFolderDown(folder.id); };
+  const edit = makeIcon('edit', 'Переименовать', '12px');
+  edit.onclick = (e)=>{ e.stopPropagation(); openEditFolderModal(folder); };
+  const del = makeIcon('close_small', 'Удалить', '18px');
+  del.onclick = async (e)=>{
+    e.stopPropagation();
+    const ok = await openConfirm('Удалить проект и все списки в нём?');
+    if(!ok) return;
+    const folderIndex = folders.findIndex(f=>f.id===folder.id);
+    const removedFolder = folders.splice(folderIndex,1)[0];
+    const removedSongs = [];
+    for(let i = songs.length-1; i>=0; i--){
+      if(songs[i].folderId === folder.id){
+        removedSongs.unshift({ song: songs.splice(i,1)[0], index: i });
+      }
+    }
+    if(currentFolderId === folder.id) currentFolderId = null;
+    if(currentSongId && removedSongs.some(r=>r.song.id === currentSongId)) currentSongId = null;
+    save(); renderFld(); renderCnt();
+    lastDeleted = { type: 'folder', payload:{ folder: removedFolder, folderIndex, songs: removedSongs } };
+    await showUndoModal('Проект удалён. Если вы сделали это ошибочно, сейчас это можно отменить', ()=>{
+      const fd = lastDeleted && lastDeleted.payload;
+      if(!fd) return;
+      const insertIndex = Math.min(Math.max(0, fd.folderIndex), folders.length);
+      folders.splice(insertIndex,0,fd.folder);
+      fd.songs.forEach(sobj=>{
+        let idx = sobj.index;
+        if(idx > songs.length) idx = songs.length;
+        songs.splice(idx,0,sobj.song);
+      });
+      lastDeleted = null;
+    });
+  };
+
+  actions.appendChild(up); actions.appendChild(down); actions.appendChild(edit); actions.appendChild(del);
+  row.appendChild(actions);
+  el.appendChild(row);
+
+  const wrapper = document.createElement('div'); wrapper.className='songs-wrapper';
+  if(!(folder.collapsed||forceCollapsed)){
+    songs.filter(s=>s.folderId===folder.id).forEach(s=> wrapper.appendChild(createSongItemEl(s)));
+  }
+  el.appendChild(wrapper);
+  return el;
+}
+
+function createSongSimpleElSearch(song, q){
+  const el = document.createElement('div'); el.className='song-item';
+  const left = document.createElement('div'); // <<< добавили
+  left.className = 'song-left-block';         // опционально для CSS
+  const right = document.createElement('div'); right.className = 'right-block-actions';
+  const title = document.createElement('div'); title.textContent = song.title;
+  const lcTitle = song.title ? song.title.toLowerCase() : '';
+  if(!(lcTitle.includes(q))){
+    const note = document.createElement('span'); note.style.marginLeft='8px'; note.style.color='var(--muted)'; note.innerHTML = '(<span class="material-symbols-outlined" style="font-size:16px; vertical-align:middle;">list_alt</span>)';
+    title.appendChild(note);
+  }
+  left.appendChild(title);
+  el.appendChild(left);
+
+  const icons = document.createElement('div'); icons.style.display='flex'; icons.style.gap='6px';
+  const edit = document.createElement('div'); edit.className='icon-small'; edit.textContent='✎'; edit.onclick=(e)=>{ e.stopPropagation(); openEditSongModal(song); };
+  const del = document.createElement('div'); del.className='icon-small'; del.textContent='×'; del.onclick=async (e)=>{
+    e.stopPropagation();
+    const ok = await openConfirm('Удалить список?');
+    if(!ok) return;
+    const idx = songs.findIndex(s=>s.id===song.id);
+    const removed = songs.splice(idx,1)[0];
+    if(currentSongId === removed.id) currentSongId = null;
+    save(); renderFld(); renderCnt();
+    lastDeleted = { type:'song', payload:{ song: removed, index: idx } };
+    await showUndoModal('Список удалён. Если вы сделали это ошибочно, сейчас это можно отменить', ()=>{
+      const p = lastDeleted && lastDeleted.payload;
+      if(!p) return;
+      let idxToInsert = Math.min(p.index, songs.length);
+      songs.splice(idxToInsert,0,p.song);
+      lastDeleted = null;
+    });
+  };
+  icons.appendChild(edit); icons.appendChild(del);
+  el.appendChild(icons);
+
+  el.addEventListener('click', ()=>{ currentSongId = song.id; currentFolderId = song.folderId; renderFld(); renderCnt(); if(isMobile()){ catalogHidden = true; applyCatalogState(); } });
+
+  return el;
+}
+
+function createSongItemEl(s){
+  const si = document.createElement('div'); si.className='song-item' + (s.id===currentSongId ? ' selected' : '');
+  const left = document.createElement('div'); left.className='song-left';
+  const title = document.createElement('div'); title.textContent = s.title; title.style.userSelect='none';
+  left.appendChild(title);
+  si.appendChild(left);
+
+  const actions = document.createElement('div'); actions.style.display='flex'; actions.style.gap='6px'; actions.style.alignItems='center';
+  const up = makeIcon('arrow_drop_up', 'Вверх', '18px');
+  up.onclick = (e)=>{ e.stopPropagation(); moveSongUp(s.id); };
+  const down = makeIcon('arrow_drop_down', 'Вниз', '18px');
+  down.onclick = (e)=>{ e.stopPropagation(); moveSongDown(s.id); };
+  const edit = makeIcon('edit', 'Переименовать', '12px'); edit.onclick = (e)=>{ e.stopPropagation(); openEditSongModal(s); };
+  const del = makeIcon('close_small', 'Удалить', '18px'); del.title='Удалить список'; del.onclick = async (e)=>{
+    e.stopPropagation();
+    const ok = await openConfirm('Удалить список?'); if(!ok) return;
+    const idx = songs.findIndex(x=>x.id===s.id);
+    const removed = songs.splice(idx,1)[0];
+    if(currentSongId === removed.id) currentSongId = null;
+    save(); renderFld(); renderCnt();
+    lastDeleted = { type:'song', payload:{ song: removed, index: idx } };
+    await showUndoModal('Список удалён. Если вы сделали это ошибочно, сейчас это можно отменить', ()=>{
+      const p = lastDeleted && lastDeleted.payload;
+      if(!p) return;
+      let idxToInsert = Math.min(p.index, songs.length);
+      songs.splice(idxToInsert,0,p.song);
+      lastDeleted = null;
+    });
+  };
+  actions.appendChild(up); actions.appendChild(down); actions.appendChild(edit); actions.appendChild(del);
+  si.appendChild(actions);
+
+  si.addEventListener('click', ()=>{ currentSongId = s.id; currentFolderId = s.folderId; renderFld(); renderCnt(); if(isMobile()){ catalogHidden = true; applyCatalogState(); } });
+  return si;
+}
+
+/* moves */
+function moveFolderUp(folderId){ const i = folders.findIndex(f=>f.id===folderId); if(i>0){ const [m]=folders.splice(i,1); folders.splice(i-1,0,m); save(); renderFld(); renderCnt(); } }
+function moveFolderDown(folderId){ const i = folders.findIndex(f=>f.id===folderId); if(i>-1 && i<folders.length-1){ const [m]=folders.splice(i,1); folders.splice(i+1,0,m); save(); renderFld(); renderCnt(); } }
+function moveSongUp(songId){
+  const s = songs.find(x=>x.id===songId); if(!s) return;
+  const group = songs.filter(x=>x.folderId===s.folderId);
+  const idx = group.findIndex(x=>x.id===songId);
+  if(idx>0){
+    const global = songs.slice();
+    const from = global.findIndex(x=>x.id===songId);
+    const prevId = group[idx-1].id;
+    const prevGlobal = global.findIndex(x=>x.id===prevId);
+    global.splice(from,1); global.splice(prevGlobal,0,s);
+    songs = global; save(); renderFld(); renderCnt();
+  }
+}
+function moveSongDown(songId){
+  const s = songs.find(x=>x.id===songId); if(!s) return;
+  const group = songs.filter(x=>x.folderId===s.folderId);
+  const idx = group.findIndex(x=>x.id===songId);
+  if(idx < group.length-1){
+    const global = songs.slice();
+    const from = global.findIndex(x=>x.id===songId);
+    const nextId = group[idx+1].id;
+    const nextGlobal = global.findIndex(x=>x.id===nextId);
+    global.splice(from,1); global.splice(nextGlobal+1,0,s);
+    songs = global; save(); renderFld(); renderCnt();
+  }
+}
+
+/* ===========================
+   Content render (blocks, meta, tasks)
+   =========================== */
+function autoHeight(el){ el.style.height='auto'; el.style.height = (el.scrollHeight + 4) + 'px'; }
+
+function renderCnt(){
+  const titleEl = document.getElementById('songTitle');
+  const blocksContainer = document.getElementById('blocksContainer');
+  const songMetaContainer = document.getElementById('songMetaContainer');
+  const tasksList = document.getElementById('tasksList');
+  const addBlockTopBtn = document.getElementById('addBlockTopBtn');
+  const addBlockBottomBtn = document.getElementById('addBlockBottomBtn');
+
+  blocksContainer.innerHTML=''; tasksList.innerHTML=''; songMetaContainer.innerHTML='';
+
+  const song = songs.find(s=>s.id===currentSongId);
+  if(!song){
+    titleEl.textContent = 'Выберите список или создайте новый';
+    addBlockTopBtn.style.display = 'none';
+    addBlockBottomBtn.style.display = 'none';
+    document.getElementById('tasksHeader').style.display='none';
+    document.getElementById('addTaskUnderList').style.display='none';
+    document.getElementById('progressWrap').style.display='none';
+    return;
+  }
+
+  titleEl.textContent = song.title;
+  addBlockTopBtn.style.display = 'inline-block';
+  addBlockBottomBtn.style.display = 'inline-block';
+  document.getElementById('tasksHeader').style.display = 'block';
+  document.getElementById('addTaskUnderList').style.display = 'inline-block';
+
+  /* ---- Meta (BPM / KEY) above first block ---- */
+  const metaWrap = document.createElement('div'); metaWrap.className='song-meta';
+  const bpmDiv = document.createElement('div'); bpmDiv.className='meta-field';
+  const bpmInp = document.createElement('input'); bpmInp.type='text'; bpmInp.inputMode = 'numeric'; bpmInp.pattern='[0-9]*'; bpmInp.value = song.bpm || ''; bpmInp.placeholder='[    ]';
+  bpmInp.oninput = ()=>{ song.bpm = bpmInp.value.trim(); save(); };
+  const bpmLabel = document.createElement('div'); bpmLabel.className='meta-label'; bpmLabel.textContent='BPM';
+  bpmDiv.appendChild(bpmInp); bpmDiv.appendChild(bpmLabel);
+
+  const keyDiv = document.createElement('div'); keyDiv.className='meta-field';
+  const keyInp = document.createElement('input'); keyInp.type='text'; keyInp.value = song.key || ''; keyInp.placeholder='[    ]';
+  keyInp.oninput = ()=>{ song.key = keyInp.value.trim(); save(); };
+  const keyLabel = document.createElement('div'); keyLabel.className='meta-label'; keyLabel.textContent='KEY';
+  keyDiv.appendChild(keyInp); keyDiv.appendChild(keyLabel);
+
+  songMetaContainer.appendChild(metaWrap);
+  metaWrap.appendChild(bpmDiv); metaWrap.appendChild(keyDiv);
+
+/* ---- Blocks ---- */
+(song.blocks || []).forEach((b, index)=>{
+  const bl = document.createElement('div'); 
+  bl.className='block'; 
+  bl.dataset.id = b.id;
+
+  // --- правая панель действий ---
+  const right = document.createElement('div'); 
+  right.className='right-block-actions';
+
+  // Кнопка удалить отрывок **сверху**
+  const delBtn = document.createElement('button');
+  delBtn.className='icon-tiny';
+  delBtn.innerHTML = '<span class="material-symbols-outlined">delete</span>';
+  delBtn.title = 'Удалить отрывок';
+  delBtn.onclick = async (e)=>{
+    e.stopPropagation();
+    const ok = await openConfirm('Удалить отрывок?'); 
+    if(!ok) return;
+    const idx = song.blocks.findIndex(x=>x.id===b.id);
+    const removed = song.blocks.splice(idx,1)[0];
+    save(); renderCnt();
+    lastDeleted = { type:'block', payload:{ songId: song.id, block: removed, index: idx } };
+    await showUndoModal('Отрывок удалён. Если вы сделали это ошибочно, сейчас это можно отменить', ()=>{
+      const p = lastDeleted && lastDeleted.payload; 
+      if(!p) return; 
+      const songRef = songs.find(s=>s.id===p.songId); 
+      if(!songRef) return; 
+      let idxToInsert = Math.min(p.index, songRef.blocks.length); 
+      songRef.blocks.splice(idxToInsert,0,p.block); 
+      lastDeleted = null;
+    });
+  };
+  right.appendChild(delBtn);
+
+  // Кнопки вверх / вниз / дублировать
+  const up = document.createElement('button'); 
+  up.innerHTML = '<span class="material-symbols-outlined">arrow_drop_up</span>'; up.title='Вверх'; 
+  up.onclick=(e)=>{ 
+    e.stopPropagation(); 
+    const arr=song.blocks; 
+    const i=arr.findIndex(x=>x.id===b.id); 
+    if(i>0){ arr.splice(i,1); arr.splice(i-1,0,b); save(); renderCnt(); } 
+  };
+  const down = document.createElement('button'); 
+  down.innerHTML='<span class="material-symbols-outlined">arrow_drop_down</span>'; down.title='Вниз'; 
+  down.onclick=(e)=>{
+    e.stopPropagation(); 
+    const arr=song.blocks; 
+    const i=arr.findIndex(x=>x.id===b.id); 
+    if(i < arr.length-1){ arr.splice(i,1); arr.splice(i+1,0,b); save(); renderCnt(); } 
+  };
+  const dup = document.createElement('button'); 
+  dup.innerHTML='⧉'; dup.title='Дублировать'; 
+  dup.onclick=(e)=>{
+    e.stopPropagation(); 
+    const copy = JSON.parse(JSON.stringify(b)); 
+    copy.id = uid('b'); 
+    song.blocks.splice(index+1,0,copy); 
+    save(); renderCnt(); 
+  };
+
+  right.appendChild(up); 
+  right.appendChild(down);
+  right.appendChild(dup); 
+
+  bl.appendChild(right);
+
+  // --- Заголовок блока ---
+  const tt = document.createElement('div'); tt.className='block-title';
+  const container = document.createElement('div'); container.style.width='100%';
+  const input = document.createElement('input'); input.className='block-type-input'; input.value = b.type || '';
+  input.onkeydown = (e)=>{ if(e.key==='Enter'){ b.type = input.value.trim(); save(); renderCnt(); } };
+  input.onblur = ()=>{ b.type = input.value.trim(); save(); };
+  if(!(b.type && b.type.trim())) input.placeholder='[без названия]';
+  container.appendChild(input);
+  tt.appendChild(container);
+  bl.appendChild(tt);
+
+  // --- Аккорды ---
+  const chordsArea = document.createElement('textarea'); chordsArea.className='block-chords'; chordsArea.value = b.chords || '';
+  chordsArea.placeholder = 'впишите аккорды';
+  chordsArea.oninput = (e)=>{ b.chords = e.target.value; save(); };
+  if(!(b.chordsVisible)) chordsArea.style.display='none';
+  bl.appendChild(chordsArea);
+  setTimeout(()=>autoHeight(chordsArea),0);
+
+  // --- Текст блока ---
+  const ta = document.createElement('textarea'); ta.className='block-text'; ta.value = b.text || '';
+  ta.oninput = (e)=>{ b.text = e.target.value; autoHeight(e.target); save(); };
+  bl.appendChild(ta);
+  setTimeout(()=>autoHeight(ta),0);
+
+  // --- Нижний ряд кнопок (аккорды / табы / комментарий) ---
+  const inl = document.createElement('div'); inl.className='inline-controls';
+  const chordsBtn = document.createElement('button'); chordsBtn.className='icon-tiny'; chordsBtn.innerHTML = `<span class="material-symbols-outlined inline-icon">${b.chordsVisible ? 'piano_off' : 'piano'}</span>`;
+  chordsBtn.title = 'Добавить/удалить аккорды';
+  chordsBtn.onclick = (e)=>{ e.stopPropagation(); if(b.chords === undefined) b.chords = ''; b.chordsVisible = !b.chordsVisible; save(); renderCnt(); };
+
+  const tabsBtn = document.createElement('button'); tabsBtn.className='icon-tiny'; tabsBtn.textContent='+☷'; tabsBtn.innerHTML='<span class="material-symbols-outlined">table_rows_narrow</span>';
+  tabsBtn.onclick = (e)=>{ e.stopPropagation(); const tpl = generateFullTabTemplate(); if(!b.text) b.text = tpl; else b.text = b.text + "\n\n" + tpl; save(); renderCnt(); setTimeout(()=>{ const t = document.querySelector(`.block[data-id=\"${b.id}\"] .block-text`); if(t){ t.focus(); t.selectionStart = t.selectionEnd = t.value.length; } },50); };
+
+  if(b.commentVisible === undefined) b.commentVisible = false;
+  const commentBtn = document.createElement('button'); 
+  commentBtn.className='icon-tiny'; 
+  commentBtn.innerHTML = `<span class="material-symbols-outlined inline-icon">${b.commentVisible ? 'chat_dashed' : 'add_comment'}</span>`;
+  commentBtn.title = 'Добавить/скрыть комментарий';
+  commentBtn.onclick = (e)=>{
+    e.stopPropagation();
+    if(b.comment === undefined) b.comment = ''; 
+    b.commentVisible = !b.commentVisible;
+    save(); 
+    renderCnt();
+    if(b.commentVisible){
+      setTimeout(()=>{
+        const arr = document.querySelectorAll(`.block[data-id="${b.id}"] .comment-text`);
+        if(arr.length) arr[0].focus();
+      }, 50);
+    }
+  };
+
+  inl.appendChild(chordsBtn);
+  inl.appendChild(tabsBtn);
+  inl.appendChild(commentBtn);
+  bl.appendChild(inl);
+
+  // --- Комментарий ---
+  if(b.commentVisible){
+    const commentWrap = document.createElement('div'); 
+    commentWrap.className='comment-box';
+    const cta = document.createElement('textarea'); 
+    cta.className='comment-text'; 
+    cta.value = b.comment || '';
+    cta.oninput = (e)=>{
+      b.comment = e.target.value;
+      e.target.style.height = 'auto';
+      e.target.style.height = e.target.scrollHeight + 'px';
+      save();
+    };
+    cta.style.overflowY = 'hidden';
+    commentWrap.appendChild(cta);
+    bl.appendChild(commentWrap);
+
+    setTimeout(()=>{
+      cta.style.height = 'auto';
+      cta.style.height = Math.max(cta.scrollHeight, 48)+'px';
+    },0);
+  }
+
+  blocksContainer.appendChild(bl);
+});
+
+/* bottom add block button visible */
+document.getElementById('addBlockBottomBtn').style.display = 'inline-block';
+
+document.querySelectorAll('.block-type-input, .comment-text').forEach(el=>{
+  el.addEventListener('focus', ()=>el.classList.add('focus-shimmer'));
+  el.addEventListener('blur', ()=>el.classList.remove('focus-shimmer'));
+});
+
+  /* Tasks */
+  const tasksHeader = document.getElementById('tasksHeader');
+  tasksHeader.style.display = 'block';
+  document.getElementById('tasksHeader').textContent = 'Задачи';
+
+  (song.tasks || []).forEach((t, ti)=>{
+    const tr = document.createElement('div'); tr.className='task'; tr.dataset.index = ti;
+
+    const mainRow = document.createElement('div'); mainRow.className='task-main';
+
+    const taskMoveWrap = document.createElement('div'); taskMoveWrap.className='task-move-controls';
+    const upTask = document.createElement('div'); upTask.className='icon-small'; upTask.innerHTML='<span class="material-symbols-outlined">arrow_drop_up</span>'; upTask.onclick = (e)=>{ e.stopPropagation(); moveTaskUp(song.id, ti); };
+    const downTask = document.createElement('div'); downTask.className='icon-small'; downTask.innerHTML='<span class="material-symbols-outlined">arrow_drop_down</span>'; downTask.onclick = (e)=>{ e.stopPropagation(); moveTaskDown(song.id, ti); };
+    taskMoveWrap.appendChild(upTask); taskMoveWrap.appendChild(downTask);
+
+    const cb = document.createElement('input'); cb.type='checkbox'; cb.checked = !!t.done; cb.onchange = ()=>{ t.done = cb.checked; save(); renderCnt(); };
+
+const it = document.createElement('textarea');
+it.className = 'task-textarea';
+it.value = t.text || '';
+it.oninput = (e)=>{
+  t.text = e.target.value;
+  e.target.style.height = 'auto';
+  e.target.style.height = e.target.scrollHeight + 'px';
+  save();
+};
+it.style.flex = '1';
+it.style.height = 'auto';
+setTimeout(()=>{ it.style.height = Math.max(it.scrollHeight, 28) + 'px'; }, 0);
+
+
+    const addSub = document.createElement('button'); addSub.className='icon-small'; addSub.innerHTML='<span class="material-symbols-outlined">subdirectory_arrow_right</span>';
+    addSub.onclick = (e)=>{ e.stopPropagation(); t.subtasks = t.subtasks || []; t.subtasks.push({id: uid('st'), text:'Подзадача', done:false}); save(); renderCnt(); };
+
+    const del = document.createElement('div'); del.className='icon-small'; del.innerHTML='<span class="material-symbols-outlined">delete</span>'; del.onclick = async ()=>{ const ok = await openConfirm('Удалить задачу?'); if(!ok) return;
+      const idx = song.tasks.findIndex(x=>x.id===t.id);
+      const removed = song.tasks.splice(idx,1)[0];
+      save(); renderCnt();
+      lastDeleted = { type:'task', payload:{ songId: song.id, task: removed, index: idx } };
+      await showUndoModal('Задача удалена. Если вы сделали это ошибочно, сейчас это можно отменить', ()=>{
+        const p = lastDeleted && lastDeleted.payload;
+        if(!p) return;
+        const songRef = songs.find(s=>s.id===p.songId);
+        if(!songRef) return;
+        let i = Math.min(p.index, songRef.tasks.length);
+        songRef.tasks.splice(i,0,p.task);
+        lastDeleted = null;
+      });
+    };
+
+    mainRow.appendChild(taskMoveWrap);
+    mainRow.appendChild(cb);
+    mainRow.appendChild(it);
+    mainRow.appendChild(addSub);
+const edit = makeIcon('edit', 'Редактировать', '14px');
+edit.style.marginRight = '8px';
+edit.onclick = (e)=>{
+  e.stopPropagation();
+  openEditTaskModal(song.id, ti); // реализуем ниже
+};
+mainRow.appendChild(edit);
+
+    mainRow.appendChild(del);
+
+    tr.appendChild(mainRow);
+
+    // subtasks container (nested under task visually)
+    if(t.subtasks && t.subtasks.length){
+      const subt = document.createElement('div'); subt.className='subtasks-container';
+      t.subtasks.forEach((st, si)=>{
+        const sdiv = document.createElement('div'); sdiv.className='subtask-row';
+
+// drag handle вместо стрелок
+const subMoveWrap = document.createElement('div'); subMoveWrap.className='subtask-move-controls';
+
+const dragHandle = document.createElement('div');
+dragHandle.className = 'icon-small drag-handle';
+dragHandle.innerHTML = '<span class="material-symbols-outlined">drag_indicator</span>';
+dragHandle.title = 'Задержите и тяните'; // подсказка для пользователя
+subMoveWrap.appendChild(dragHandle);
+
+// удержание 250ms или другого чтобы включить draggable
+let _holdTimer = null;
+dragHandle.addEventListener('pointerdown', (ev)=>{
+  ev.stopPropagation();
+  _holdTimer = setTimeout(()=>{
+    try{ sdiv.draggable = true; sdiv.classList.add('drag-ready'); }catch(e){}
+  }, 150);
+});
+['pointerup','pointerleave','pointercancel'].forEach(evt => dragHandle.addEventListener(evt, ()=>{ clearTimeout(_holdTimer); }));
+
+// dragstart / dragend на самой строке sdiv
+sdiv.addEventListener('dragstart', (e)=>{
+  try{
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', JSON.stringify({ songId: song.id, taskIndex: ti, subIndex: si }));
+    window._draggingSubtask = { songId: song.id, taskIndex: ti, subIndex: si };
+    sdiv.classList.add('dragging');
+  }catch(err){}
+});
+sdiv.addEventListener('dragend', (e)=>{
+  sdiv.draggable = false;
+  sdiv.classList.remove('dragging','drag-ready');
+  window._draggingSubtask = null;
+  // удаляем визуальные подсветки
+  document.querySelectorAll('.subtask-row.drag-over').forEach(x=>x.classList.remove('drag-over'));
+});
+
+// dragover: вычисляем индекс вставки и подсвечиваем ближайшую строку
+subt.addEventListener('dragover', (e)=>{
+  e.preventDefault(); // обязательно
+  const rows = Array.from(subt.querySelectorAll('.subtask-row'));
+  if(rows.length === 0) return;
+  let insertIndex = rows.length;
+  for(let i=0;i<rows.length;i++){
+    const r = rows[i];
+    const rect = r.getBoundingClientRect();
+    if(e.clientY < rect.top + rect.height/2){ insertIndex = i; break; }
+  }
+  rows.forEach(r => r.classList.remove('drag-over'));
+  if(insertIndex < rows.length) rows[insertIndex].classList.add('drag-over');
+  else rows[rows.length-1].classList.add('drag-over');
+});
+
+// dragleave - убрать подсветку
+subt.addEventListener('dragleave', (e)=>{
+  const rows = Array.from(subt.querySelectorAll('.subtask-row'));
+  rows.forEach(r => r.classList.remove('drag-over'));
+});
+
+// drop - реальная логика переноса
+subt.addEventListener('drop', (e)=>{
+  e.preventDefault(); e.stopPropagation();
+  const dt = e.dataTransfer.getData('text/plain');
+  let data;
+  try{ data = JSON.parse(dt); } catch(err){ return; }
+  // находим источник
+  const srcSong = songs.find(s => s.id === data.songId);
+  if(!srcSong) return;
+  const srcTask = srcSong.tasks && srcSong.tasks[data.taskIndex];
+  if(!srcTask || !srcTask.subtasks) return;
+  const moving = srcTask.subtasks.splice(data.subIndex, 1)[0];
+  // вычисляем место вставки (аналогично dragover)
+  const rows = Array.from(subt.querySelectorAll('.subtask-row'));
+  let insertIndex = rows.length;
+  for(let i=0;i<rows.length;i++){
+    const r = rows[i];
+    const rect = r.getBoundingClientRect();
+    if(e.clientY < rect.top + rect.height/2){ insertIndex = i; break; }
+  }
+  // если источник и цель — та же задача, и удаление было выше точки вставки, сдвигаем индекс
+  if(data.taskIndex === ti && data.subIndex < insertIndex) insertIndex--;
+  // вставляем в текущую задачу t (ti)
+  t.subtasks = t.subtasks || [];
+  t.subtasks.splice(insertIndex, 0, moving);
+  save(); renderCnt();
+});
+
+
+const scb = document.createElement('input'); scb.type='checkbox'; scb.checked = !!st.done; scb.onchange = ()=>{ st.done = scb.checked; save(); renderCnt(); };
+
+const sit = document.createElement('textarea');
+sit.className = 'subtask-textarea';
+sit.value = st.text || '';
+sit.oninput = (e)=>{
+  st.text = e.target.value;
+  e.target.style.height = 'auto';
+  e.target.style.height = e.target.scrollHeight + 'px';
+  save();
+};
+sit.style.flex = '1';
+sit.style.height = 'auto';
+setTimeout(()=>{ sit.style.height = Math.max(sit.scrollHeight, 24) + 'px'; }, 0);
+
+
+        const sdel = document.createElement('div'); sdel.className='icon-small subtask-delete'; sdel.innerHTML='<span class="material-symbols-outlined">close_small</span>'; sdel.title='Удалить подзадачу'; sdel.onclick = async (e)=>{ e.stopPropagation(); const ok = await openConfirm('Удалить подзадачу?'); if(!ok) return;
+          const stArr = (song.tasks[ti] && song.tasks[ti].subtasks) || [];
+          const idx = stArr.findIndex(x=>x.id===st.id);
+          const removed = stArr.splice(idx,1)[0];
+          save(); renderCnt();
+          lastDeleted = { type:'subtask', payload:{ songId: song.id, taskIndex: ti, subtask: removed, index: idx } };
+          await showUndoModal('Подзадача удалена. Если вы сделали это ошибочно, сейчас это можно отменить', ()=>{
+            const p = lastDeleted && lastDeleted.payload;
+            if(!p) return;
+            const songRef = songs.find(s=>s.id===p.songId);
+            if(!songRef) return;
+            const taskRef = songRef.tasks[p.taskIndex];
+            if(!taskRef) return;
+            let i = Math.min(p.index, (taskRef.subtasks || []).length);
+            taskRef.subtasks = taskRef.subtasks || [];
+            taskRef.subtasks.splice(i,0,p.subtask);
+            lastDeleted = null;
+          });
+        };
+
+        sdiv.appendChild(subMoveWrap);
+        sdiv.appendChild(scb);
+        sdiv.appendChild(sit);
+        sdiv.appendChild(sdel);
+
+        subt.appendChild(sdiv);
+      });
+if((t.subtasks || []).length >= 1){
+  const addSubInline = document.createElement('div');
+  addSubInline.className = 'add-sub-row';
+  addSubInline.innerHTML = '<span class="material-symbols-outlined">add</span>';
+
+  addSubInline.onclick = (e)=>{
+    e.stopPropagation();
+    t.subtasks = t.subtasks || [];
+    t.subtasks.push({ id: uid('st'), text: 'Новая подзадача', done:false });
+    save(); renderCnt();
+  };
+  subt.appendChild(addSubInline);
+}
+
+      tr.appendChild(subt);
+    }
+
+    tasksList.appendChild(tr);
+  });
+
+// update progress
+const progressWrap = document.getElementById('progressWrap');
+if(progressWrap && song){
+  let total = 0, done = 0;
+  (song.tasks || []).forEach(tt=>{
+    total += 1; if(tt.done) done++;
+    (tt.subtasks || []).forEach(stt => { total += 1; if(stt.done) done++; });
+  });
+  if(total === 0) { progressWrap.style.display = 'none'; }
+  else {
+    progressWrap.style.display = 'block';
+    const pct = Math.round(total ? (done/total * 100) : 0);
+    progressWrap.querySelector('.progress-fill').style.width = pct + '%';
+    progressWrap.querySelector('#progressCounter').textContent = `(${done}/${total})`;
+  }
+}
+
+  save();
+}
+
+/* tabs template */
+function generateFullTabTemplate(){
+  const dashCount = 60;
+  const dashes = '-'.repeat(dashCount);
+  return `e|${dashes}|
+B|${dashes}|
+G|${dashes}|
+D|${dashes}|
+A|${dashes}|
+E|${dashes}|`;
+}
+
+/* tasks moves */
+function moveTaskUp(songId, index){
+  const s = songs.find(x=>x.id===songId); if(!s) return;
+  if(index > 0){ const item = s.tasks.splice(index,1)[0]; s.tasks.splice(index-1,0,item); save(); renderCnt(); }
+}
+function moveTaskDown(songId, index){
+  const s = songs.find(x=>x.id===songId); if(!s) return;
+  if(index < s.tasks.length - 1){ const item = s.tasks.splice(index,1)[0]; s.tasks.splice(index+1,0,item); save(); renderCnt(); }
+}
+function moveSubtaskUp(songId, taskIndex, subIndex){
+  const s = songs.find(x=>x.id===songId); if(!s) return; const task = s.tasks[taskIndex]; if(!task || !task.subtasks) return;
+  if(subIndex > 0){ const item = task.subtasks.splice(subIndex,1)[0]; task.subtasks.splice(subIndex-1,0,item); save(); renderCnt(); }
+}
+function moveSubtaskDown(songId, taskIndex, subIndex){
+  const s = songs.find(x=>x.id===songId); if(!s) return; const task = s.tasks[taskIndex]; if(!task || !task.subtasks) return;
+  if(subIndex < task.subtasks.length - 1){ const item = task.subtasks.splice(subIndex,1)[0]; task.subtasks.splice(subIndex+1,0,item); save(); renderCnt(); }
+}
+
+/* ===========================
+   Export / Import (file-based sync)
+   =========================== */
+function buildProjectPayload(){
+  const payload = {
+    meta: {
+      exportedAt: new Date().toISOString(),
+      theme: document.body.classList.contains('light') ? 'light' : 'dark',
+      accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+      font: {
+        block: getComputedStyle(document.documentElement).getPropertyValue('--block-font-size'),
+        title: getComputedStyle(document.documentElement).getPropertyValue('--block-title-size')
+      }
+    },
+    folders: JSON.parse(JSON.stringify(folders)),
+    songs: JSON.parse(JSON.stringify(songs))
+  };
+  return payload;
+}
+function exportProjectToFile(){
+  const payload = buildProjectPayload();
+  const jsonStr = '\uFEFF' + JSON.stringify(payload,null,2);
+  const blob = new Blob([jsonStr], { type:'application/json;charset=utf-8' });
+  const now = new Date(), YYYY=now.getFullYear(), MM=String(now.getMonth()+1).padStart(2,'0'), DD=String(now.getDate()).padStart(2,'0');
+  const hh = String(now.getHours()).padStart(2,'0'), mm = String(now.getMinutes()).padStart(2,'0');
+  const name = `28_tasks_export_${YYYY}${MM}${DD}_${hh}${mm}.json`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+}
+async function copyProjectToClipboard(){
+  try{
+    const payload = buildProjectPayload();
+    const jsonStr = JSON.stringify(payload,null,2);
+    await navigator.clipboard.writeText(jsonStr);
+    showSnack('JSON проекта скопирован в буфер обмена');
+  }catch(e){
+    console.error(e);
+    showSnack('Не удалось скопировать в буфер');
+  }
+}
+
+/* import: add or overwrite, with BOM handling and paste fallback */
+function importProjectFromFile(strategy='add'){
+  const input = document.getElementById('importFileInput');
+  input.onchange = (e)=>{
+    const f = input.files && input.files[0]; if(!f) return;
+    const reader = new FileReader();
+    reader.onload = (ev)=>{
+      try{
+        let txt = ev.target.result;
+        if(txt && txt.charCodeAt(0) === 0xFEFF) txt = txt.slice(1);
+        let d;
+        try{ d = JSON.parse(txt); }
+        catch(err){
+          const first = txt.indexOf('{'), last = txt.lastIndexOf('}');
+          if(first >= 0 && last > first){
+            try{ d = JSON.parse(txt.slice(first, last+1)); }
+            catch(e2){ throw err; }
+          } else throw err;
+        }
+        if(!d || typeof d !== 'object' || !Array.isArray(d.folders) || !Array.isArray(d.songs)){ showSnack('Файл не в формате проекта'); input.value=''; return; }
+        if(strategy === 'overwrite'){
+          folders = d.folders.map(f=>({...f, collapsed: !!f.collapsed}));
+          songs = d.songs.map(s=>({...s}));
+        } else {
+          const idMap = {};
+          d.folders.forEach(f=>{
+            let base = f.name || 'Проект';
+            let nm = base; let i=1;
+            while(folders.some(x=>x.name===nm)) nm = base + ' (' + (++i) + ')';
+            const newId = uid('f'); idMap[f.id] = newId; folders.push({ id: newId, name: nm, collapsed: !!f.collapsed });
+          });
+          d.songs.forEach(s=>{
+            const copy = JSON.parse(JSON.stringify(s));
+            copy.id = uid('s');
+            copy.folderId = idMap[s.folderId] || (folders[0] ? folders[0].id : copy.folderId);
+            songs.push(copy);
+          });
+        }
+        if(d.meta){
+          if(d.meta.accent) { document.documentElement.style.setProperty('--accent', d.meta.accent); document.documentElement.style.setProperty('--accent-rgb', hexToRgb(d.meta.accent)); }
+          if(d.meta.theme === 'light') document.body.classList.add('light'); else document.body.classList.remove('light');
+          if(d.meta.font){
+            if(d.meta.font.block) document.documentElement.style.setProperty('--block-font-size', d.meta.font.block);
+            if(d.meta.font.title) document.documentElement.style.setProperty('--block-title-size', d.meta.font.title);
+          }
+        }
+        save(); renderFld(); renderCnt(); showSnack('Импорт выполнен');
+      }catch(err){ console.error(err); showSnack('Ошибка импорта'); }
+      input.value='';
+    };
+    reader.readAsText(f, 'UTF-8');
+  };
+  input.click();
+}
+
+/* paste JSON import modal */
+async function importProjectFromPasted(){
+  modalMessage.innerHTML = '<div style="font-weight:700;margin-bottom:12px">Вставьте JSON проекта</div><div style="margin-bottom:12px">Экспортируйте проект в JSON и вставьте его сюда для восстановления или переноса.</div>';
+  modalActions.innerHTML = '';
+  modalInput.style.display='none';
+  modalOverlay.style.display = 'flex';
+  modalCloseBtn.style.display = 'block';
+
+  const ta = document.createElement('textarea'); ta.style.width='100%'; ta.style.height='260px'; ta.style.padding='8px';
+  modalMessage.appendChild(ta);
+  modalActions.innerHTML = '';
+  const importAddBtn = document.createElement('button'); importAddBtn.className='small-btn'; importAddBtn.textContent='Импорт (добавить)';
+  const importOverwriteBtn = document.createElement('button'); importOverwriteBtn.className='small-btn'; importOverwriteBtn.textContent='Импорт (перезаписать)';
+
+  const cancelBtn = document.createElement('button'); cancelBtn.className='small-btn'; cancelBtn.textContent='Отмена';
+  modalActions.appendChild(importAddBtn); modalActions.appendChild(importOverwriteBtn); modalActions.appendChild(cancelBtn);
+
+  importAddBtn.onclick = ()=>{
+    try{
+      let txt = ta.value || '';
+      if(txt && txt.charCodeAt(0) === 0xFEFF) txt = txt.slice(1);
+      const d = JSON.parse(txt);
+      if(!d || !Array.isArray(d.folders) || !Array.isArray(d.songs)) throw new Error('Неправильный формат');
+      const idMap = {};
+      d.folders.forEach(f=>{
+        let base = f.name || 'Проект';
+        let nm = base; let i=1;
+        while(folders.some(x=>x.name===nm)) nm = base + ' (' + (++i) + ')';
+        const newId = uid('f'); idMap[f.id] = newId; folders.push({ id: newId, name: nm, collapsed: !!f.collapsed });
+      });
+      d.songs.forEach(s=>{
+        const copy = JSON.parse(JSON.stringify(s));
+        copy.id = uid('s');
+        copy.folderId = idMap[s.folderId] || (folders[0] ? folders[0].id : copy.folderId);
+        songs.push(copy);
+      });
+      save(); renderFld(); renderCnt(); showSnack('Импорт добавлением выполнен');
+    }catch(e){ showSnack('Ошибка импорта: ' + (e.message || 'некорректный JSON')); }
+    closeModal();
+  };
+  importOverwriteBtn.onclick = ()=>{
+    try{
+      let txt = ta.value || '';
+      if(txt && txt.charCodeAt(0) === 0xFEFF) txt = txt.slice(1);
+      const d = JSON.parse(txt);
+      if(!d || !Array.isArray(d.folders) || !Array.isArray(d.songs)) throw new Error('Неправильный формат');
+      folders = d.folders.map(f=>({...f, collapsed: !!f.collapsed}));
+      songs = d.songs.map(s => ({ ...s }));
+      if(d.meta){
+        if(d.meta.accent) { document.documentElement.style.setProperty('--accent', d.meta.accent); document.documentElement.style.setProperty('--accent-rgb', hexToRgb(d.meta.accent)); }
+        if(d.meta.theme === 'light') document.body.classList.add('light'); else document.body.classList.remove('light');
+        if(d.meta.font){
+          if(d.meta.font.block) document.documentElement.style.setProperty('--block-font-size', d.meta.font.block);
+          if(d.meta.font.title) document.documentElement.style.setProperty('--block-title-size', d.meta.font.title);
+        }
+      }
+      save(); renderFld(); renderCnt(); showSnack('Импорт перезаписью выполнен');
+    }catch(e){ showSnack('Ошибка импорта: ' + (e.message || 'некорректный JSON')); }
+    closeModal();
+  };
+  cancelBtn.onclick = ()=> closeModal();
+}
+
+/* ===========================
+   Import song text / PDF parsing (enhanced)
+   =========================== */
+function normalizeLine(l){ return l.replace(/\r/g,'').replace(/\u00A0/g,' ').trim(); }
+
+function parseTextIntoBlocks(text){
+  if(!text) return [{ title: 'Не отсортировано', text: '' }];
+  const raw = String(text).replace(/\r\n/g,'\n').replace(/\r/g,'\n');
+  const lines = raw.split('\n');
+
+  const headerWordPattern = [
+    'intro','интро',
+    'verse(?:\\s*\\d+)?','куплет(?:\\s*\\d+)?',
+    'chorus(?:\\s*\\d+)?','припев(?:\\s*\\d+)?',
+    'pre-?chorus','prechorus','pre chorus','прехорус','пре-?хорус',
+    'post-?chorus','postchorus','post chorus','постхорус','пост-?хорус',
+    'bridge','бридж',
+    'outro','аутро','вступление','кода'
+  ].join('|');
+  const headerRegex = new RegExp('^\\s*(?:\\[([^\\]]+)\\]\\s*(.*)|(' + headerWordPattern + ')(?:\\s*(\\d+))?)\\s*$', 'i');
+
+  const blocks = [];
+  let current = null;
+
+  for(let i=0;i<lines.length;i++){
+    const rawLine = lines[i];
+    const line = normalizeLine(rawLine);
+    const m = headerRegex.exec(line);
+    if(m){
+      if(current) blocks.push(current);
+      if(m[1]){
+        const name = m[1].trim() || 'Без названия';
+        const after = (m[2] || '').trim();
+        current = { title: name, text: after ? (after + '\n') : '' };
+      } else {
+        const word = (m[3] || '').trim();
+        const num = (m[4] || '').trim();
+        let title = word;
+        if(num) title = title + ' ' + num;
+        current = { title: title, text: '' };
+      }
+    } else {
+      if(current){
+        current.text += rawLine + '\n';
+      } else {
+        if(blocks.length === 0 || (blocks.length > 0 && blocks[0].title !== 'Не отсортировано' && !current)){
+          current = { title: 'Не отсортировано', text: rawLine + '\n' };
+        } else {
+          if(!current) current = { title: 'Не отсортировано', text: '' };
+          current.text += rawLine + '\n';
+        }
+      }
+    }
+  }
+  if(current) blocks.push(current);
+
+  const finalBlocks = blocks.map(b=>({ title: (b.title||'[без названия]').trim(), text: (b.text||'').replace(/\n+$/,'').trim() }));
+  if(finalBlocks.length === 0){
+    return [{ title: 'Не отсортировано', text: text.trim() }];
+  }
+  return finalBlocks;
+}
+
+async function extractTextFromPDF(file){
+  if(!window.pdfjsLib){ throw new Error('pdf.js не доступен. Попробуйте импортировать .txt'); }
+  const arrayBuffer = await file.arrayBuffer();
+  const doc = await pdfjsLib.getDocument({data: arrayBuffer}).promise;
+  let full = '';
+  for(let p=1;p<=doc.numPages;p++){
+    const page = await doc.getPage(p);
+    const content = await page.getTextContent();
+    const strs = content.items.map(i=>i.str);
+    full += strs.join(' ') + '\n\n';
+  }
+  return full;
+}
+
+function ensureImportedFolder(){
+  let folder = folders.find(f=>f.name === 'Импортировано');
+  if(!folder){
+    folder = { id: uid('f'), name: 'Импортировано', collapsed:false };
+    folders.push(folder);
+  }
+  return folder;
+}
+
+async function importSongFile(file, kind){
+  try{
+    let text = '';
+    if(kind === 'txt'){
+      text = await file.text();
+    } else if(kind === 'pdf'){
+      text = await extractTextFromPDF(file);
+    } else {
+      showSnack('Неподдерживаемый формат');
+      return;
+    }
+    const blocks = parseTextIntoBlocks(text);
+    const folder = ensureImportedFolder();
+    const baseName = file.name.replace(/\.[^/.]+$/, '');
+    const song = {
+      id: uid('s'),
+      folderId: folder.id,
+      title: baseName,
+      bpm: '',
+      key: '',
+      blocks: blocks.map(b=>({ id: uid('b'), type: b.title, text: b.text || '', comment: undefined, chords:'', chordsVisible:false })),
+      tasks: []
+    };
+    songs.push(song);
+    save(); renderFld(); renderCnt();
+    showSnack(`Файл "${file.name}" импортирован в проект "Импортировано"`);
+  }catch(err){
+    console.error(err);
+    showSnack('Ошибка при импорте: ' + (err.message || err));
+  }
+}
+
+async function importTextContentAndCreateSong(text){
+  if(!text) return;
+  const blocks = parseTextIntoBlocks(text);
+  const suggestedTitle = (text.split('\n').map(l=>l.trim()).find(l=>l.length>0) || 'Импортированный список').slice(0,60);
+  const title = await openPrompt('Название нового списка', suggestedTitle) || suggestedTitle;
+  const folder = ensureImportedFolder();
+  const song = {
+    id: uid('s'),
+    folderId: folder.id,
+    title: title,
+    bpm: '',
+    key: '',
+    blocks: blocks.map(b=>({ id: uid('b'), type: b.title, text: b.text || '', comment: undefined, chords:'', chordsVisible:false })),
+    tasks: []
+  };
+  songs.push(song);
+  save(); renderFld(); renderCnt();
+  showSnack(`Список импортирован в проект "Импортировано"`);
+}
+
+// Парсер: превращаем текст в список задач и подзадач
+function parseTextIntoTasks(text){
+  const lines = (text||'').split(/\r?\n/);
+  const tasks = [];
+  let current = null;
+
+  const trimBOM = s => s.replace(/^\uFEFF/, '');
+
+  for(let raw of lines){
+    let line = String(raw || '').replace(/\t/g,' ').trim();
+    if(!line) { current = null; continue; }
+
+    // 1) подзадача: начинается с "--", "- -" или "+"
+    const subMatch = line.match(/^(?:-{2}|- -|\+)\s*(.*)$/);
+    if(subMatch){
+      const txt = subMatch[1].trim();
+      if(!current){
+        current = { id: uid('t'), text: 'Новая задача', done:false, subtasks: [] };
+        tasks.push(current);
+      }
+      current.subtasks = current.subtasks || [];
+      current.subtasks.push({ id: uid('st'), text: txt || 'Подзадача', done:false });
+      continue;
+    }
+
+    // 2) распознаём элементы списка: 1., 1), 3.1, 3-3, a., a), а., а)
+    // Если найден маркер списка — берём хвост как текст, иначе оставляем строку как есть.
+    let m;
+    // цифровые маркеры: 1, 1.1, 3-3, 3.1.2 и т.п., с точкой или скобкой
+    if(m = line.match(/^\s*(\d+(?:[.\-]\d+)*)(?:[.)-]?)\s+(.*)$/)){
+      line = m[2].trim();
+    } else if(m = line.match(/^\s*([A-Za-z\u0400-\u04FF])(?:[.\)])\s+(.*)$/)){ // лат/кириллица: a. a) а. а)
+      line = m[2].trim();
+    } else {
+      // ничего — оставляем line как есть
+    }
+
+    const cleaned = trimBOM(line).trim();
+    current = { id: uid('t'), text: (cleaned || line).trim(), done:false, subtasks: [] };
+    tasks.push(current);
+  }
+  return tasks;
+}
+
+
+// Создаёт новую 'песню' (список) с задачами из текста
+async function importTasksFromText(text){
+  if(!text) return;
+  const parsed = parseTextIntoTasks(text);
+  const suggestedTitle = (text.split('\n').map(l=>l.trim()).find(l=>l.length>0) || 'Импортированный список').slice(0,60);
+  const title = await openPrompt('Название списка', suggestedTitle) || suggestedTitle;
+  const folder = ensureImportedFolder();
+  const song = {
+    id: uid('s'),
+    folderId: folder.id,
+    title: title,
+    bpm: '',
+    key: '',
+    blocks: [], // пустые "заметки"
+    tasks: parsed
+  };
+  songs.push(song);
+  save(); renderFld(); renderCnt();
+  showSnack('Список задач импортирован в папку "Импортировано"');
+}
+
+
+/* import-song modal (three rows layout) */
+document.getElementById('importSongTextBtn').addEventListener('click', ()=>{
+  modalMessage.innerHTML = '<div style="font-weight:700;margin-bottom:8px">Импортировать список задач</div><div style="margin-bottom:8px">Вы можете импортировать в сервис готовый список задач. Каждая задача должна быть с новой строки, а строчки с подзадачами должны начинаться с "-".</div>';
+  modalActions.innerHTML = '';
+  modalInput.style.display='none';
+  modalOverlay.style.display = 'flex';
+  modalCloseBtn.style.display = 'block';
+
+  // Row 1: TXT | PDF (each half width)
+  const row1 = document.createElement('div'); row1.style.display='flex'; row1.style.gap='8px'; row1.style.marginBottom='12px';
+  const txtBtn = document.createElement('button'); txtBtn.className='small-btn modal-icon'; txtBtn.innerHTML='<span class="material-symbols-outlined">text_snippet</span>TXT'; txtBtn.style.flex='1';
+  const pdfBtn = document.createElement('button'); pdfBtn.className='small-btn modal-icon'; pdfBtn.innerHTML='<span class="material-symbols-outlined">picture_as_pdf</span>PDF'; pdfBtn.style.flex='1';
+  row1.appendChild(txtBtn); row1.appendChild(pdfBtn);
+
+  // Row 2: Ввести текст (full width)
+  const row2 = document.createElement('div'); row2.style.marginBottom='12px';
+  const pasteBtn = document.createElement('button'); pasteBtn.className='small-btn modal-icon'; pasteBtn.innerHTML='<span class="material-symbols-outlined">keyboard_alt</span>Вставить готовый текст';
+  pasteBtn.style.width='100%';
+  row2.appendChild(pasteBtn);
+
+  modalActions.appendChild(row1);
+  modalActions.appendChild(row2);
+
+  txtBtn.onclick = ()=>{
+    closeModal();
+    const input = document.getElementById('importSongFileInput');
+    input.accept = '.txt,text/plain';
+    input.onchange = async ()=>{
+      const f = input.files && input.files[0]; if(!f) return;
+      await importSongFile(f, 'txt');
+      input.value='';
+    };
+    input.click();
+  };
+  pdfBtn.onclick = ()=>{
+    closeModal();
+    const input = document.getElementById('importSongFileInput');
+    input.accept = '.pdf,application/pdf';
+    input.onchange = async ()=>{
+      const f = input.files && input.files[0]; if(!f) return;
+      await importSongFile(f, 'pdf');
+      input.value='';
+    };
+    input.click();
+  };
+  pasteBtn.onclick = ()=> { closeModal(); openPasteTextModal(); };
+});
+
+function openPasteTextModal(){
+  modalMessage.innerHTML = '<div style="font-weight:700;margin-bottom:8px">Вставьте список задач</div>';
+  const ta = document.createElement('textarea');
+  ta.style.width='100%'; ta.style.height='240px'; ta.style.padding='8px'; ta.style.borderRadius='12px';
+  modalMessage.appendChild(ta);
+  modalActions.innerHTML = '';
+  const cancelBtn = document.createElement('button'); cancelBtn.className='small-btn modal-icon'; cancelBtn.textContent='Отмена';
+  const importBtn = document.createElement('button'); importBtn.className='small-btn modal-icon'; importBtn.textContent='Импортировать';
+  modalActions.appendChild(cancelBtn); modalActions.appendChild(importBtn);
+  modalOverlay.style.display = 'flex';
+  cancelBtn.onclick = ()=> closeModal();
+  importBtn.onclick = async ()=>{
+    const text = ta.value || '';
+    closeModal();
+    await importTasksFromText(text);
+  };
+}
+
+/* ===========================
+   UI wiring (rest)
+   =========================== */
+
+/* add folder */
+document.getElementById('addFolderBtn').addEventListener('click', async ()=>{
+  const name = await openPrompt('Название проекта', 'Новый проект');
+  if(name === null) return;
+  const n = name.trim(); if(!n) return;
+  const f = { id: uid('f'), name: n, collapsed:false };
+  folders.push(f); currentFolderId = f.id; save(); renderFld(); renderCnt();
+});
+
+/* add song: if no folder selected -> pick first folder automatically */
+document.getElementById('addSongBtn').addEventListener('click', async ()=>{
+  if(!currentFolderId){
+    if(folders.length === 0){
+      const nf = { id: uid('f'), name: 'Новый проект', collapsed:false };
+      folders.push(nf);
+      currentFolderId = nf.id;
+    } else {
+      currentFolderId = folders[0].id;
+    }
+  }
+  const name = await openPrompt('Название списка', 'Новый список');
+  if(name === null) return;
+  const n = name.trim(); if(!n) return;
+  const s = { id: uid('s'), folderId: currentFolderId, title: n, bpm:'', key:'', blocks: [], tasks: [] };
+  songs.push(s); currentSongId = s.id; save(); renderFld(); renderCnt();
+});
+
+/* search */
+document.getElementById('searchBtn').addEventListener('click', ()=>{
+  searchActive = !searchActive;
+  document.getElementById('searchRow').style.display = searchActive ? 'flex' : 'none';
+  document.getElementById('searchBtn').classList.toggle('active', searchActive);
+  if(searchActive) setTimeout(()=> document.getElementById('searchInput').focus(), 40);
+  if(!searchActive){ searchQuery=''; document.getElementById('searchInput').value=''; renderFld(); }
+});
+document.getElementById('searchInput').addEventListener('input', (e)=>{ searchQuery = e.target.value; renderFld(); });
+document.getElementById('searchClear').addEventListener('click', ()=>{
+  const val = document.getElementById('searchInput').value;
+  if(val && val.length){ document.getElementById('searchInput').value=''; searchQuery=''; renderFld(); return; }
+  searchActive = false; document.getElementById('searchRow').style.display='none'; document.getElementById('searchBtn').classList.remove('active'); searchQuery=''; renderFld();
+});
+
+/* View (palette) + theme toggle */
+document.getElementById('viewBtn').addEventListener('click', ()=>{
+  paletteVisible = !paletteVisible;
+  document.getElementById('paletteModal').style.display = paletteVisible ? 'block' : 'none';
+});
+document.getElementById('paletteClose').addEventListener('click', ()=>{ paletteVisible=false; document.getElementById('paletteModal').style.display='none'; });
+document.getElementById('themeToggle').addEventListener('click', ()=>{
+  if(document.body.classList.contains('light')){
+    document.body.classList.remove('light');
+    document.getElementById('themeToggle').textContent='ночной режим';
+    document.documentElement.style.setProperty('--song-sel-opacity','0.18');
+  } else {
+    document.body.classList.add('light');
+    document.getElementById('themeToggle').textContent='дневной режим';
+    document.documentElement.style.setProperty('--song-sel-opacity','0.22');
+  }
+  save(); renderFld();
+});
+document.querySelectorAll('.color-swatch').forEach(s=> s.addEventListener('click', ()=> { setAccentColor(s.getAttribute('data-color')); }));
+
+/* toggle catalog button */
+toggleBtn.addEventListener('click', ()=>{
+  catalogHidden = !catalogHidden;
+  applyCatalogState();
+});
+
+/* sync modal (stacked buttons: full-width with Material icons) */
+document.getElementById('syncBtn').addEventListener('click', () => {
+  // Текст сообщения модалки
+  modalMessage.innerHTML = `Чтобы синхронизировать тексты с другими девайсами, нажмите <b>Экспорт</b> и отправьте полученный файл на другое устройство. <b>Импорт</b>, если уже есть такой файл с другого устройства. <b>Импорт (добавить)</b> — если хотите совместить две библиотеки.\n\nЕсли что-то не работает, попробуйте "Скопировать/вставить JSON".
+  `;
+
+  // Очистка действий и отображение модалки
+  modalActions.innerHTML = '';
+  modalInput.style.display = 'none';
+  modalOverlay.style.display = 'flex';
+  modalCloseBtn.style.display = 'block';
+
+  // Настройка вертикального отступа между кнопками
+  const buttonGap = '0px'; // <--- здесь меняем вертикальный gap между кнопками
+
+  // Список кнопок
+  const btns = [
+    { id: 'exportFile', label: 'Экспорт', icon: 'file_export', cls: '' },
+    { id: 'importOverwrite', label: 'Импорт', icon: 'autorenew', cls: '' },
+    { id: 'importAdd', label: 'Импорт (добавить)', icon: 'docs_add_on', cls: 'muted-text' },
+    { id: 'copyJson', label: 'Скопировать JSON', icon: 'content_copy', cls: 'muted-text' },
+    { id: 'pasteJson', label: 'Вставить JSON', icon: 'content_paste', cls: 'muted-text' },
+    { id: 'cancelSync', label: 'Отмена', icon: 'cancel', cls: 'muted-text' }
+  ];
+
+  btns.forEach(b => {
+    // Обёртка строки для кнопки (полная ширина)
+    const row = document.createElement('div');
+    row.style.width = '100%';
+    row.style.display = 'block';
+    row.style.marginBottom = buttonGap; // <-- здесь вертикальный отступ
+    if (b.id === 'pasteJson') row.style.marginBottom = '0'; // последняя кнопка без нижнего отступа
+
+    // Создание кнопки
+    const btn = document.createElement('button');
+    btn.className = 'small-btn modal-icon ctrl-btn ' + b.cls;
+    btn.style.width = '100%'; // растягиваем на всю ширину
+    btn.id = 'sync_' + b.id;
+    btn.innerHTML = b.icon
+      ? `<span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 6px;">${b.icon}</span> ${b.label}`
+      : b.label;
+
+    row.appendChild(btn);
+    modalActions.appendChild(row);
+  });
+
+  // Привязка действий к кнопкам
+  document.getElementById('sync_importAdd').onclick = () => { closeModal(); importProjectFromFile('add'); };
+  document.getElementById('sync_importOverwrite').onclick = () => { closeModal(); importProjectFromFile('overwrite'); };
+  document.getElementById('sync_exportFile').onclick = () => { closeModal(); exportProjectToShare(); };
+  document.getElementById('sync_cancelSync').onclick = () => closeModal();
+  document.getElementById('sync_copyJson').onclick = () => copyProjectToClipboard();
+  document.getElementById('sync_pasteJson').onclick = () => { closeModal(); importProjectFromPasted(); };
+});
+
+
+/* assemble setlist -> buttons arranged into two rows: (preview | pdf) and (cancel full width) */
+document.getElementById('assembleSetlistBtn').addEventListener('click', ()=> openSetlistModal());
+
+/* reset (удалить всё) */
+document.getElementById('resetBtn').addEventListener('click', async ()=>{
+  const confirm1 = await openConfirm('Это удалит все ваши проекты и списки, точно сделать?'); if(!confirm1) return;
+  const confirm2 = await openConfirm('Вы прям уверены?'); if(!confirm2) return;
+
+  folders = [{ id: uid('f'), name: 'Начнём с нуля', collapsed:false }];
+  const s = {
+    id: uid('s'),
+    folderId: folders[0].id,
+    title: 'Сортируйте списки по проектам',
+    bpm: '', key: '',
+    blocks: [
+      { id: uid('b'), type: 'Куплеты и припевы — отдельно', text: 'Справа сверху можно добавить\nаккорды или табы,\nслева — двигать или\nдублировать отрывок\n\nК каждому можно\nдобавить комментарии', comment: undefined, chords:'', chordsVisible:false },
+      { id: uid('b'), type: 'Меняйте местами, если хочется', text: 'Сверху можно поменять\nразмер шрифта,\nдобавить BPM и тональность\n\nМожно сохранить текст\nв файл и распечатать\nсо всеми комментариями\nи пометками.\n\nВнизу место для списка\nзадач по песне.', comment: undefined, chords:'', chordsVisible:false }
+    ],
+    tasks: [
+        { id: uid('t'), text: 'Создавайте списки задач', done:false, subtasks: [{ id: uid('st'), text: 'С подзадачами, если нужно', done:true }] },
+        { id: uid('t'), text: 'Задачи можно двигать', done:false, subtasks: [] }
+    ]
+  };
+  songs = [s];
+  currentSongId = s.id;
+  save(); renderFld(); renderCnt();
+  showSnack('Вернулись к чистому листу');
+});
+
+/* instruction */
+document.getElementById('instructionBtn').addEventListener('click', async ()=>{
+  const text = `Это сервис для создания списков задач и их каталогизации. 
+
+Начните с того, чтобы создать проект, а в нём — списки задач.`;
+  await showModalWithButtons(text, [{label:'<span class="material-symbols-outlined">sentiment_excited</span> Окей, понятно', value:'ok', bold:true}]);
+});
+
+/* add block buttons */
+document.getElementById('addBlockTopBtn').addEventListener('click', ()=>{
+  const song = songs.find(s=>s.id===currentSongId); if(!song) return;
+  const id = uid('b'); const block = { id, type:'новый отрывок', text:'', comment: undefined, chords: undefined, chordsVisible:false };
+  song.blocks.unshift(block); save(); renderCnt();
+});
+document.getElementById('addBlockBottomBtn').addEventListener('click', ()=>{
+  const song = songs.find(s=>s.id===currentSongId); if(!song) return;
+  const id = uid('b'); const block = { id, type:'новый отрывок', text:'', comment: undefined, chords: undefined, chordsVisible:false };
+  song.blocks.push(block); save(); renderCnt();
+});
+
+/* add task under list */
+document.getElementById('addTaskUnderList').addEventListener('click', ()=>{
+  const song = songs.find(s=>s.id===currentSongId); if(!song) return;
+  const t = { id: uid('t'), text:'Новая задача', done:false, subtasks:[] };
+  song.tasks.push(t); save(); renderCnt();
+});
+
+/* save/export button - add "Текстом" (share plain text) */
+document.getElementById('saveTextBtn').addEventListener('click', async ()=>{
+  const songId = currentSongId; if(!songId) return;
+
+  const buttons = [
+    {label:'Отмена', value:null},
+    {label:'Текстом', value:'txt'},
+    {label:'PDF/ПЕЧАТЬ', value:'pdf'}
+  ];
+
+  const choice = await showModalWithButtons('Отправить текст как...', buttons);
+  if(!choice) return;
+
+  if(choice === 'txt'){
+    const song = songs.find(s => s.id === songId);
+    if(!song) return;
+    const txt = (typeof buildSongPlain === 'function') ? buildSongPlain(song) : (song.title + '\n' + (song.tasks||[]).map(t=>t.text).join('\n'));
+    // используем Web Share API если доступен
+    if(navigator.share){
+      try{ await navigator.share({ title: song.title || 'Список', text: txt }); showSnack('Отправлено'); return; }
+      catch(e){ /* отмена или ошибка - fallback ниже */ }
+    }
+    // fallback: копируем в буфер
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      try{ await navigator.clipboard.writeText(txt); showSnack('Текст скопирован в буфер'); return; }
+      catch(e){ /* fallback below */ }
+    }
+    // последний fallback: скачать .txt
+    const blob = new Blob([txt], { type:'text/plain;charset=utf-8' });
+    const now = new Date(); const YYYY = now.getFullYear(), MM = String(now.getMonth()+1).padStart(2,'0'), DD = String(now.getDate()).padStart(2,'0');
+    const hh = String(now.getHours()).padStart(2,'0'), mm = String(now.getMinutes()).padStart(2,'0');
+    const name = `28tasks_${YYYY}${MM}${DD}_${hh}${mm}.txt`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+    showSnack('Скачан TXT-файл (fallback)');
+    return;
+  }
+
+  // иначе — PDF
+  exportSongToShare(songId, choice);
+});
+
+
+/* preview (eye icon) */
+document.getElementById('previewBtnTop').addEventListener('click', ()=>{ const song = songs.find(s=>s.id===currentSongId); if(song) openPreviewWindow(song, false); });
+
+/* font controls */
+function px(val){ return parseInt(String(val).replace('px','')) || 16; }
+document.getElementById('fontInc').addEventListener('click', ()=>{
+  const cur = px(getComputedStyle(document.documentElement).getPropertyValue('--block-font-size'));
+  const curTitle = px(getComputedStyle(document.documentElement).getPropertyValue('--block-title-size'));
+  const newBlock = Math.min(72, cur + 2) + 'px';
+  const newTitle = Math.min(72, Math.max(10, curTitle + 1)) + 'px';
+  document.documentElement.style.setProperty('--block-font-size', newBlock);
+  document.documentElement.style.setProperty('--block-title-size', newTitle);
+  document.documentElement.style.setProperty('--task-font-size', newBlock); // <-- добавлено
+  save(); renderCnt();
+});
+
+document.getElementById('fontDec').addEventListener('click', ()=>{
+  const cur = px(getComputedStyle(document.documentElement).getPropertyValue('--block-font-size'));
+  const curTitle = px(getComputedStyle(document.documentElement).getPropertyValue('--block-title-size'));
+  const newBlock = Math.max(10, cur - 2) + 'px';
+  const newTitle = Math.max(8, curTitle - 1) + 'px';
+  document.documentElement.style.setProperty('--block-font-size', newBlock);
+  document.documentElement.style.setProperty('--block-title-size', newTitle);
+  document.documentElement.style.setProperty('--task-font-size', newBlock);
+  save(); renderCnt();
+});
+
+/* accent */
+function setAccentColor(hex){
+  if(!hex) return;
+  document.documentElement.style.setProperty('--accent', hex);
+  document.documentElement.style.setProperty('--accent-rgb', hexToRgb(hex));
+  save(); renderFld();
+}
+
+/* Preview / print builders: MONOSPACE enforced and BPM+KEY formatting changed */
+function buildSongPlain(song){
+  const lines = [];
+  lines.push(song.title || '');
+  lines.push('');
+  let metaLine = '';
+  if(song.bpm && song.bpm.trim()) metaLine += `${song.bpm.trim()} BPM`;
+  if(song.key && song.key.trim()){
+    const spacer = '          ';
+    if(metaLine) metaLine += spacer + song.key.trim();
+    else metaLine = song.key.trim();
+  }
+  if(metaLine) { lines.push(metaLine); lines.push(''); }
+
+  (song.blocks || []).forEach(b=>{
+    lines.push((b.type && b.type.trim()) ? b.type : '[без названия]');
+    lines.push('');
+    if(b.chords !== undefined && b.chordsVisible && String(b.chords).trim().length) lines.push(b.chords);
+    if(b.text && b.text.length) lines.push(b.text); else lines.push('');
+    if(b.comment !== undefined && b.commentVisible && String(b.comment).trim().length)
+      lines.push('_' + b.comment.trim() + '_');
+    lines.push('');
+  });
+  if(song.tasks && song.tasks.length){
+    lines.push('Задачи:');
+    song.tasks.forEach(t=>{
+      lines.push((t.done ? '[x] ' : '[ ] ') + t.text);
+      if(t.subtasks && t.subtasks.length){
+        t.subtasks.forEach(st => lines.push('  - ' + (st.done ? '[x] ' : '[ ] ') + st.text));
+      }
+    });
+  }
+  return lines.join('\n');
+}
+function downloadTxt(song){
+  const txt = buildSongPlain(song);
+  const now = new Date();
+  const YYYY = now.getFullYear(), MM = String(now.getMonth()+1).padStart(2,'0'), DD = String(now.getDate()).padStart(2,'0');
+  const hh = String(now.getHours()).padStart(2,'0'), mm = String(now.getMinutes()).padStart(2,'0');
+  const baseTitle = sanitizeFilename(song.title) || '28 текстов песен';
+  const name = `${baseTitle} — ${YYYY}.${MM}.${DD} ${hh}-${mm}.txt`;
+  const blob = new Blob(['\uFEFF'+txt], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+}
+function buildPreviewHtml(song){
+  const blockSize = getComputedStyle(document.documentElement).getPropertyValue('--block-font-size') || '16px';
+  const titleSize = getComputedStyle(document.documentElement).getPropertyValue('--block-title-size') || '14px';
+  const lines = [];
+  lines.push('<!doctype html><html><head><meta charset="utf-8"><title>' + escapeHtml(song.title||'') + '</title>');
+  lines.push('<style>body{font-family:monospace, monospace;padding:28px;color:#000;background:#fff} h1{font-size:28px;margin-bottom:6px} .meta{font-weight:700;margin-bottom:12px} .meta .bpm{font-size:20px;margin-right:12px} .meta .key{font-weight:700;margin-left:12px} .block-title{font-weight:700;margin-top:12px;font-size:'+titleSize+'} pre.chords{font-family:monospace !important;white-space:pre-wrap;margin-top:10px;font-size:'+blockSize+';font-weight:700;border:none;padding:0} .block-text{white-space:pre-wrap;margin-top:6px;margin-bottom:10px;font-size:'+blockSize+';font-family:monospace} .comment{font-style:italic;margin-bottom:10px;color:#333} pre, code {font-family: monospace !important;} @media(print){ body{ -webkit-print-color-adjust:exact } }</style>');
+  lines.push('</head><body>');
+  lines.push('<h1>' + escapeHtml(song.title||'') + '</h1>');
+  if((song.bpm && song.bpm.trim()) || (song.key && song.key.trim())){
+    const bpmHtml = song.bpm && song.bpm.trim() ? `<span class="bpm">${escapeHtml(song.bpm.trim())} BPM</span>` : '';
+    const keyHtml = song.key && song.key.trim() ? `<span class="key">${escapeHtml(song.key.trim())}</span>` : '';
+    lines.push('<div class="meta preview-meta">' + bpmHtml + (bpmHtml && keyHtml ? `<span style="display:inline-block;width:48px"></span>` : '') + keyHtml + '</div>');
+  }
+
+
+  if(song.tasks && song.tasks.length){
+    lines.push('<h3>Задачи</h3><ul>');
+    song.tasks.forEach(t=>{
+      lines.push('<li>' + escapeHtml(t.text) + (t.done ? ' (выполнено)' : '') + '</li>');
+      if(t.subtasks && t.subtasks.length){
+        lines.push('<ul>');
+        t.subtasks.forEach(st => lines.push('<li>' + escapeHtml(st.text) + (st.done ? ' (выполнено)' : '') + '</li>'));
+        lines.push('</ul>');
+      }
+    });
+    lines.push('</ul>');
+  }
+
+  lines.push('</body></html>');
+  return lines.join('');
+}
+function openPreviewWindow(song, options = {}) {
+  // options: { autoPrint: boolean }
+  const html = buildPreviewHtml(song);
+
+  // открываем новое окно через InAppBrowser, если Cordova, иначе обычное
+  let w;
+  if (window.cordova && cordova.InAppBrowser) {
+    w = cordova.InAppBrowser.open(
+      'data:text/html;base64,' + btoa(unescape(encodeURIComponent(html))),
+      '_blank',
+      'location=no,toolbar=yes'
+    );
+  } else {
+    w = window.open('', '_blank');
+    if (!w) {
+      showSnack('Браузер заблокировал всплывающее окно; разрешите всплывающие окна и попробуйте снова.');
+      return;
+    }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+  }
+
+  // печать только если явно указано
+  if (options.autoPrint && w.print) {
+    const tryPrint = () => {
+      try { w.focus(); w.print(); } catch (e) {}
+    };
+    w.onload = tryPrint;
+    setTimeout(tryPrint, 700);
+  }
+
+  return w;
+}
+
+/* ===========================
+   Edit modals (duplicate etc.)
+   =========================== */
+async function openEditFolderModal(folder){
+  modalMessage.innerHTML = '<div style="font-weight:700;margin-bottom:8px">Редактировать проект</div>';
+  modalActions.innerHTML = '';
+  modalActions.style.display = 'flex';
+  modalActions.style.justifyContent = 'center';
+  modalActions.style.alignItems = 'center'; // ключевой пункт для вертикального центрирования
+  modalActions.style.gap = '6px';
+  modalActions.style.flexWrap = 'wrap'; // если кнопок много, чтобы не ломало
+  modalInput.style.display = 'block';
+  modalInput.value = folder.name || '';
+  modalOverlay.style.display = 'flex';
+  modalInput.focus(); modalInput.select();
+
+  const duplicateBtn = document.createElement('button'); duplicateBtn.className='small-btn modal-icon'; duplicateBtn.innerHTML = '<span class="material-symbols-outlined">content_copy</span> Создать копию проекта';
+  const cancelBtn = document.createElement('button'); cancelBtn.className='small-btn modal-icon'; cancelBtn.innerHTML = '<span class="material-symbols-outlined">cancel</span> Отмена';
+  const saveBtn = document.createElement('button'); saveBtn.className='small-btn modal-icon'; saveBtn.innerHTML = '<span class="material-symbols-outlined">check</span> Сохранить';
+  saveBtn.style.fontWeight = '800';
+
+  modalActions.appendChild(cancelBtn); modalActions.appendChild(duplicateBtn); modalActions.appendChild(saveBtn);
+
+  return new Promise(res=>{
+    cancelBtn.onclick = ()=>{ closeModal(); res(null); };
+    saveBtn.onclick = ()=>{ folder.name = modalInput.value.trim() || folder.name; save(); renderFld(); closeModal(); res(true); };
+    duplicateBtn.onclick = async ()=>{
+      const ans = await showModalWithButtons('Хотите создать копию проекта со всеми списками?', [{ label: '<span class="material-symbols-outlined">content_copy</span> Дублировать', value: true},{ label: '<span class="material-symbols-outlined">close</span> Отмена', value: false }]);
+      if(!ans) return;
+      const idx = folders.findIndex(f=>f.id===folder.id);
+      const newFolder = { id: uid('f'), name: folder.name + ' (копия)', collapsed: folder.collapsed };
+      folders.splice(idx+1,0,newFolder);
+      const songsToDup = songs.filter(s=>s.folderId===folder.id);
+      songsToDup.forEach((s,i)=>{
+        const copy = JSON.parse(JSON.stringify(s));
+        copy.id = uid('s');
+        copy.folderId = newFolder.id;
+        if(copy.blocks) copy.blocks.forEach(b=> b.id = uid('b'));
+        if(copy.tasks) copy.tasks.forEach(t=>{ t.id = uid('t'); if(t.subtasks) t.subtasks.forEach(st=> st.id = uid('st')); });
+        songs.splice(songs.findIndex(x=>x.id===s.id)+1+i,0,copy);
+      });
+      save(); renderFld(); renderCnt();
+      closeModal();
+      res('duplicated');
+    };
+  });
+}
+
+async function openEditSongModal(song){
+  modalMessage.innerHTML = '<div style="font-weight:700;margin-bottom:8px">Редактировать или переместить</div>';
+  modalActions.innerHTML = '';
+  modalInput.style.display = 'block';
+  modalInput.value = song.title || '';
+  modalOverlay.style.display = 'flex';
+  modalInput.focus(); modalInput.select();
+
+  // Move folder select below title input
+// Move folder select below title input
+const folderRow = document.createElement('div');
+folderRow.style.display = 'flex';
+folderRow.style.flexDirection = 'column';
+folderRow.style.gap = '2px';
+folderRow.style.marginTop = '10px';
+folderRow.style.width = '100%';        // обязательно, чтобы растянуть на всю ширину модалки
+folderRow.style.boxSizing = 'border-box'; // чтобы padding не ломал ширину
+
+// select для выбора папки, без отдельного label
+const sel = document.createElement('select');
+sel.style.width = '100%';              // растягиваем на весь контейнер
+sel.style.padding = '10px';
+sel.style.fontSize = '15px';
+sel.style.borderRadius = '12px';
+sel.style.border = '1px solid rgba(0,0,0,0.08)';
+sel.style.background = '#fff';
+sel.style.boxSizing = 'border-box';    // важно, чтобы padding учитывался
+sel.style.fontWeight = '700';          // сделаем текст чуть жирнее, как в input
+
+// текущая папка как placeholder
+const currentFolder = folders.find(f => f.id === song.folderId);
+const placeholder = document.createElement('option');
+placeholder.textContent = currentFolder ? `Проект: ${currentFolder.name}` : 'Папка: Выберите проект';
+placeholder.disabled = true;
+placeholder.selected = true;
+sel.appendChild(placeholder);
+
+// все папки
+folders.forEach(f => {
+  const opt = document.createElement('option');
+  opt.value = f.id;
+  opt.textContent = f.name;
+  sel.appendChild(opt);
+});
+
+// добавляем select в модалку
+folderRow.appendChild(sel);
+modalMessage.appendChild(folderRow);
+
+  const duplicateBtn = document.createElement('button'); duplicateBtn.className='small-btn modal-icon'; duplicateBtn.innerHTML = '<span class="material-symbols-outlined">content_copy</span> Создать копию списка';
+  const cancelBtn = document.createElement('button'); cancelBtn.className='small-btn modal-icon'; cancelBtn.innerHTML = '<span class="material-symbols-outlined">cancel</span> Отмена';
+  const saveBtn = document.createElement('button'); saveBtn.className='small-btn modal-icon'; saveBtn.innerHTML = '<span class="material-symbols-outlined">check</span> Сохранить';
+  saveBtn.style.fontWeight = '800';
+  modalActions.appendChild(cancelBtn); modalActions.appendChild(duplicateBtn); modalActions.appendChild(saveBtn);
+
+  return new Promise(res=>{
+    cancelBtn.onclick = ()=>{ closeModal(); res(null); };
+    saveBtn.onclick = ()=>{
+  song.title = modalInput.value.trim() || song.title;
+  if (sel.selectedIndex > 0) {   // если выбрали что-то кроме placeholder
+    song.folderId = sel.value;
+  }
+  save(); renderFld(); renderCnt(); closeModal(); res(true);
+};
+
+    duplicateBtn.onclick = async ()=>{
+      const ans = await showModalWithButtons('Хотите создать копию списка?', [{ label: '<span class="material-symbols-outlined">content_copy</span> Дублировать', value: true},{ label: '<span class="material-symbols-outlined">close</span> Отмена', value: false }]);
+      if(!ans) return;
+      const idx = songs.findIndex(s=>s.id===song.id);
+      const copy = JSON.parse(JSON.stringify(song));
+      copy.id = uid('s');
+      if(copy.blocks) copy.blocks.forEach(b=> b.id = uid('b'));
+      if(copy.tasks) copy.tasks.forEach(t=>{ t.id = uid('t'); if(t.subtasks) t.subtasks.forEach(st=> st.id = uid('st')); });
+      songs.splice(idx+1,0,copy);
+      save(); renderFld(); renderCnt();
+      closeModal();
+      res('duplicated');
+    };
+  });
+}
+async function openEditTaskModal(songId, taskIndex){
+  const song = songs.find(s=>s.id===songId); if(!song) return;
+  const task = song.tasks[taskIndex];
+  modalMessage.innerHTML = '<div style="font-weight:700;margin-bottom:8px">Редактировать задачу</div>';
+  modalInput.style.display = 'none';
+  modalActions.innerHTML = '';
+  modalOverlay.style.display = 'flex';
+
+  // Теги (простая реализация: 10 цветных квадратиков)
+  const tagsWrap = document.createElement('div'); tagsWrap.style.display='grid'; tagsWrap.style.gridTemplateColumns='repeat(5,1fr)'; tagsWrap.style.gap='8px';
+  const colors = ['#FFD54F','#FF8A65','#AED581','#81D4FA','#CE93D8','#FFCDD2','#F0F4C3','#B3E5FC','#D7CCC8','#BCAAA4'];
+  const selected = task._tag || null;
+  colors.forEach((c,i)=>{
+    const b = document.createElement('div');
+    b.style.width='36px'; b.style.height='36px'; b.style.borderRadius='8px'; b.style.background=c; b.style.display='flex'; b.style.alignItems='center'; b.style.justifyContent='center'; b.style.cursor='pointer';
+    b.innerHTML = i===0 ? '<span class="material-symbols-outlined" style="font-size:18px">priority_high</span>' : '';
+    b.onclick = ()=>{ task._tag = c; save(); renderCnt(); closeModal(); showSnack('Тег назначен'); };
+    tagsWrap.appendChild(b);
+  });
+  modalMessage.appendChild(tagsWrap);
+
+  // move to other list select
+  const selDiv = document.createElement('div'); selDiv.style.marginTop='10px';
+  const sel = document.createElement('select'); sel.style.width='100%';
+  songs.forEach(s=>{
+    const opt = document.createElement('option'); opt.value = s.id; opt.textContent = `${folders.find(f=>f.id===s.folderId)?.name||'?' }: ${s.title}`;
+    sel.appendChild(opt);
+  });
+  sel.value = songId;
+  selDiv.appendChild(sel);
+  modalMessage.appendChild(selDiv);
+
+  // buttons
+  const moveBtn = document.createElement('button'); moveBtn.className='small-btn'; moveBtn.textContent='Переместить';
+  const dupBtn = document.createElement('button'); dupBtn.className='small-btn'; dupBtn.textContent='Дублировать';
+  const closeBtn = document.createElement('button'); closeBtn.className='small-btn'; closeBtn.textContent='Закрыть';
+  modalActions.appendChild(moveBtn); modalActions.appendChild(dupBtn); modalActions.appendChild(closeBtn);
+
+  moveBtn.onclick = ()=>{
+    const toSongId = sel.value;
+    if(toSongId === songId) { showSnack('Уже в этом списке'); return; }
+    const toSong = songs.find(s=>s.id===toSongId); if(!toSong) return;
+    const removed = song.tasks.splice(taskIndex,1)[0];
+    toSong.tasks = toSong.tasks || [];
+    toSong.tasks.unshift(removed); // вставляем наверх
+    save(); renderFld(); renderCnt(); closeModal(); showSnack('Задача перемещена!');
+  };
+  dupBtn.onclick = ()=>{
+    const copy = JSON.parse(JSON.stringify(task)); copy.id = uid('t'); if(copy.subtasks) copy.subtasks.forEach(st=> st.id = uid('st'));
+    song.tasks.splice(taskIndex+1,0,copy);
+    save(); renderCnt(); showSnack('Задача дублирована');
+  };
+  closeBtn.onclick = ()=> closeModal();
+}
+
+
+
+/* ===========================
+   Setlist builder
+   =========================== */
+function openSetlistModal(){
+  modalMessage.innerHTML = ''; modalActions.innerHTML = ''; modalInput.style.display='none';
+  modalOverlay.style.display = 'flex';
+
+  const container = document.createElement('div'); container.style.display='flex'; container.style.flexDirection='column'; container.style.gap='14px';
+  const instr = document.createElement('div');
+  instr.textContent = 'Выберите проект и размер шрифта, после этого в отдельной вкладке откроется сет-лист вашего концерта. Можно будет сохранить его в PDF (Ctrl+P) или распечатать.';
+  container.appendChild(instr);
+
+  const row = document.createElement('div'); row.style.display='flex'; row.style.gap='12px'; row.style.alignItems='center';
+  const select = document.createElement('select'); select.style.flex='1'; select.style.padding='10px'; select.style.fontSize='16px';
+  folders.forEach(f=>{ const o=document.createElement('option'); o.value=f.id; o.textContent=f.name; select.appendChild(o); });
+  row.appendChild(select);
+
+  const sizeSelect = document.createElement('select'); sizeSelect.style.padding='10px'; sizeSelect.style.fontSize='16px';
+  [16,18,20,24,28,32,36,40,48,56,72].forEach(sz=>{ const o=document.createElement('option'); o.value=sz; o.textContent=sz + ' px'; if(sz===20) o.selected=true; sizeSelect.appendChild(o); });
+  row.appendChild(sizeSelect);
+  container.appendChild(row);
+
+  modalMessage.appendChild(container);
+
+  modalActions.innerHTML = '';
+  // two rows: first preview | pdf, second cancel full width
+  const firstRow = document.createElement('div'); firstRow.style.display='flex'; firstRow.style.gap='8px'; firstRow.style.marginTop='6px';
+  const previewBtn = document.createElement('button'); previewBtn.className='small-btn'; previewBtn.textContent='Просмотр'; previewBtn.style.flex='1';
+  const pdfBtn = document.createElement('button'); pdfBtn.className='small-btn'; pdfBtn.textContent='PDF/ПЕЧАТЬ'; pdfBtn.style.flex='1'; pdfBtn.style.fontWeight='800';
+  firstRow.appendChild(previewBtn); firstRow.appendChild(pdfBtn);
+
+  const secondRow = document.createElement('div'); secondRow.style.marginTop='6px';
+  const cancelBtn = document.createElement('button'); cancelBtn.className='small-btn full-width'; cancelBtn.textContent='Отмена'; cancelBtn.style.width='100%';
+  secondRow.appendChild(cancelBtn);
+
+  modalActions.appendChild(firstRow); modalActions.appendChild(secondRow);
+
+  cancelBtn.onclick = ()=> closeModal();
+  previewBtn.onclick = ()=>{
+    const folderId = select.value;
+    const fontSize = parseInt(sizeSelect.value,10) || 20;
+    const folder = folders.find(f=>f.id===folderId);
+    const listSongs = songs.filter(s=>s.folderId===folderId);
+    const html = buildSetlistHtml(folder, listSongs, fontSize);
+    const w = window.open('','_blank'); w.document.open(); w.document.write(html); w.document.close();
+    closeModal();
+  };
+  pdfBtn.onclick = ()=>{
+    const folderId = select.value;
+    const fontSize = parseInt(sizeSelect.value,10) || 20;
+    const folder = folders.find(f=>f.id===folderId);
+    const listSongs = songs.filter(s=>s.folderId===folderId);
+    const html = buildSetlistHtml(folder, listSongs, fontSize);
+    const w = window.open('','_blank'); w.document.open(); w.document.write(html); w.document.close();
+    w.onload = ()=>{ try{ w.print(); }catch(e){} };
+    setTimeout(()=>{ try{ w.print(); }catch(e){} }, 700);
+    closeModal();
+  };
+}
+function buildSetlistHtml(folder, listSongs, fontSize){
+  const lines = [];
+  lines.push('<!doctype html><html><head><meta charset="utf-8"><title>Setlist — ' + escapeHtml(folder ? folder.name : '') + '</title>');
+  lines.push('<style>body{font-family:Arial, sans-serif;padding:24px;color:#000;background:#fff} .folder{font-size:14px;color:#666;margin-bottom:6px} .song{margin:18px 0;padding-bottom:4px;border-bottom:1px solid #eee} .song-title{font-size:'+ (fontSize+2) +'px;font-weight:700} .meta{font-size:'+ (Math.max(12, fontSize-2)) +'px;color:#333;margin-left:6px} .row{display:flex;align-items:center;gap:12px} .index{width:36px;font-weight:700} .bpm{font-weight:700;margin-left:12px} @media(print){ body{ -webkit-print-color-adjust:exact } }</style>');
+  lines.push('</head><body>');
+  lines.push('<div class="folder">' + escapeHtml(folder ? folder.name : '') + '</div>');
+  listSongs.forEach((s, idx)=>{
+    const idxnum = idx+1;
+    const bpmText = s.bpm && s.bpm.trim() ? ('<span class="bpm">' + escapeHtml(s.bpm.trim()) + ' BPM</span>') : '';
+    const keyText = s.key && s.key.trim() ? ('<span class="meta">' + escapeHtml(s.key.trim()) + '</span>') : '';
+    lines.push('<div class="song"><div class="row"><div class="index">' + idxnum + '.</div><div class="song-title">' + escapeHtml(s.title) + '</div>' + (bpmText ? bpmText : '') + keyText + '</div></div>');
+  });
+  lines.push('</body></html>');
+  return lines.join('');
+}
+
+/* ===========================
+   UI helpers: about button
+   =========================== */
+document.getElementById('aboutBtn').addEventListener('click', ()=>{
+  modalMessage.innerHTML = '<div style="font-weight:700;margin-bottom:8px">Кто это сделал?</div><div style="margin-bottom:12px">Создатель сервиса — Илья Бабин, организатор концертов в Husky Tunes, автор канала "28 подписчиков" для музыкантов и организаторов, ну и сам музыкант. Реквизиты для донатов можно найти в тг-канале "28 подписчиков"</div>';
+  modalActions.innerHTML = '';
+  const okBtn = document.createElement('button'); okBtn.className='small-btn'; okBtn.textContent='Класс';
+  modalActions.appendChild(okBtn);
+  modalOverlay.style.display = 'flex';
+  okBtn.onclick = ()=> closeModal();
+});
+
+/* ===========================
+   Small interactions & resize handling
+   =========================== */
+
+/* Ensure first folder selected if none */
+function ensureSelectedFolder(){
+  if(!currentFolderId && folders.length) currentFolderId = folders[0].id;
+  if(!currentSongId){
+    const inFolder = songs.find(s => s.folderId === currentFolderId);
+    if(inFolder) currentSongId = inFolder.id;
+  }
+}
+
+/* when window resized, ensure sidebar visibility is appropriate */
+window.addEventListener('resize', ()=>{
+  if(!isMobile()) { catalogHidden = false; sidebarEl.style.display=''; }
+  applyCatalogState();
+});
+
+// Список кнопок, которые нужно временно скрыть и отключить
+const buttonsToDisable = [
+  'assembleSetlistBtn'
+  // добавь сюда ID других кнопок, которые нужно скрыть
+];
+
+buttonsToDisable.forEach(id => {
+  const btn = document.getElementById(id);
+  if (btn) {
+    // скрываем кнопку
+    btn.style.display = 'none';
+
+    // отключаем все обработчики событий
+    btn.replaceWith(btn.cloneNode(true));
+  }
+});
+
+// --- патч для удаления кнопки TXT ---
+// const originalShowModalWithButtons = showModalWithButtons;
+// showModalWithButtons = async (message, buttons=[]) => {
+//   const filtered = buttons.filter(b => b.value !== 'txt');
+//   return await originalShowModalWithButtons(message, filtered);
+// };
+
+/* initialize */
+ensureSelectedFolder();
+renderFld();
+renderCnt();
+applyCatalogState();
+
+/* Small safety: if songs won't respond inside some embedding (z-index issues), ensure content area is on top */
+document.getElementById('content').style.zIndex = '5';
+document.getElementById('sidebar').style.zIndex = '2';
+
+/* end of script */
+
+(function setupFabNewSong() {
+  const fab = document.getElementById('fabNewSong');
+  const sidebar = document.getElementById('sidebar');
+  const catalog = document.getElementById('catalogSection'); // проверяем видимость каталога
+  const addSongBtn = document.getElementById('addSongBtn');
+
+  if (!fab || !sidebar) {
+    console.warn('FAB: #fabNewSong или #sidebar не найдены — вставь HTML-элемент в конец <aside id="sidebar"> перед </aside>.');
+    return;
+  }
+
+  // настройки
+  const OFFSET_RIGHT = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--fab-offset-right')) || 16;
+  const OFFSET_BOTTOM = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--fab-offset-bottom')) || 16;
+
+  // проверка, виден ли каталог (если каталог скрыт в режиме просмотра песни)
+  function isCatalogVisible() {
+    if (!catalog) return true;
+    const style = window.getComputedStyle(catalog);
+    // offsetParent === null означает, что элемент display:none или скрыт по CSS
+    return !(style.display === 'none' || catalog.offsetParent === null);
+  }
+
+  // позиционируем FAB так, чтобы он выглядел как "правый-низ сайдбара"
+  function updateFabPosition() {
+    // если каталог скрыт => прячем кнопку
+    if (!isCatalogVisible()) {
+      fab.style.display = 'none';
+      return;
+    } else {
+      fab.style.display = ''; // показываем
+    }
+
+    // получаем границы сайдбара
+    const rect = sidebar.getBoundingClientRect();
+    // вычисляем координаты для фиксированной позиции: left и top
+    // хотим, чтобы FAB был внутренний правый-низ относительно видимой области сайдбара:
+    const fabW = fab.offsetWidth || parseInt(getComputedStyle(fab).width) || 56;
+    const fabH = fab.offsetHeight || parseInt(getComputedStyle(fab).height) || 56;
+
+    // left = rect.right - OFFSET_RIGHT - fabW
+    let left = Math.round(rect.right - OFFSET_RIGHT - fabW);
+    let top  = Math.round(rect.bottom - OFFSET_BOTTOM - fabH);
+
+    // защита: не давать выходить за левую границу сайдбара
+    const minLeft = Math.round(rect.left + 8);
+    if (left < minLeft) left = minLeft;
+    // защита: не выходить за верхнюю границу
+    const minTop = Math.round(rect.top + 8);
+    if (top < minTop) top = minTop;
+
+    // назначаем фиксированные координаты
+    fab.style.position = 'fixed';
+    fab.style.left = left + 'px';
+    fab.style.top = top + 'px';
+    fab.style.zIndex = getComputedStyle(document.documentElement).getPropertyValue('--fab-z') || 1500;
+  }
+
+  // События: resize, scroll (в т.ч. внутренний), mutation/resize sidebar
+  window.addEventListener('resize', updateFabPosition);
+  // слушаем скролл на capture, чтобы словить внутренний скролл тоже
+  window.addEventListener('scroll', updateFabPosition, true);
+
+  // ResizeObserver на sidebar — если размер изменился
+  if (window.ResizeObserver) {
+    try {
+      const ro = new ResizeObserver(updateFabPosition);
+      ro.observe(sidebar);
+    } catch (e) { /* ignore */ }
+  }
+
+  // Если каталог появляется/исчезает динамически, можно наблюдать за ним
+  if (catalog && window.MutationObserver) {
+    const mo = new MutationObserver(() => updateFabPosition());
+    mo.observe(catalog, { attributes: true, childList: true, subtree: true });
+  }
+
+  // обработчик клика: имитируем нажатие addSongBtn (если он есть)
+  fab.addEventListener('click', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (addSongBtn) {
+      addSongBtn.click();
+    } else if (typeof newSong === 'function') {
+      newSong();
+    } else {
+      alert('Кнопка добавления списка временно недоступна.');
+    }
+  });
+
+  // инициализация
+  // небольшой таймаут, чтобы все стили применились и размеры корректно посчитались
+  setTimeout(updateFabPosition, 60);
+  // ещё раз через 500ms (страница могла дорисоваться)
+  setTimeout(updateFabPosition, 500);
+})();
+
+</script>
+<script src="cordova.js"></script>
+<script src="jspdf.umd.min.js"></script>
+<script src="js/exportText.js"></script>
+<script src="js/export-share-file.js"></script>
+<script>
+(function(){
+  function backHandler(e){
+    if(e && typeof e.preventDefault === 'function') e.preventDefault();
+
+    try{
+      // 1) Закрыть основную модалку, если она открыта (у тебя это #modalOverlay + closeModal())
+      const modalOverlayEl = document.getElementById('modalOverlay');
+      if(modalOverlayEl && getComputedStyle(modalOverlayEl).display !== 'none'){
+        if(typeof closeModal === 'function'){ closeModal(); }
+        else modalOverlayEl.style.display = 'none';
+        return;
+      }
+
+      // 2) Закрыть палитру/другие мелкие модалки (paletteModal используется в твоём html)
+      const palette = document.getElementById('paletteModal');
+      if(palette && getComputedStyle(palette).display !== 'none'){
+        palette.style.display = 'none';
+        return;
+      }
+
+      // 3) Если открыт поиск (элемент #searchRow) — закрываем его и очищаем флаг
+      const searchRow = document.getElementById('searchRow');
+      if(searchRow && getComputedStyle(searchRow).display !== 'none'){
+        searchRow.style.display = 'none';
+        const sb = document.getElementById('searchBtn');
+        if(sb) sb.classList.remove('active');
+        try{ searchQuery = ''; renderFld && typeof renderFld === 'function' && renderFld(); }catch(e){}
+        return;
+      }
+
+      // 4) Если каталог скрыт (catalogHidden=true или #sidebar display:none) — показываем каталог
+      const sidebar = document.getElementById('sidebar');
+      if(typeof catalogHidden !== 'undefined' && catalogHidden){
+        catalogHidden = false;
+        if(typeof applyCatalogState === 'function') applyCatalogState();
+        else if(sidebar) sidebar.style.display = '';
+        return;
+      }
+      if(sidebar && getComputedStyle(sidebar).display === 'none'){
+        if(typeof applyCatalogState === 'function'){
+          catalogHidden = false; applyCatalogState();
+          return;
+        } else {
+          sidebar.style.display = '';
+          return;
+        }
+      }
+
+      // 5) Ничего не закрыли — выходим из приложения (если Cordova) или назад по истории (в браузере)
+      if(navigator && navigator.app && typeof navigator.app.exitApp === 'function'){
+        navigator.app.exitApp();
+      } else if(window.history && window.history.length > 1){
+        window.history.back();
+      } else {
+        // последний вариант — пробуем ещё раз вызвать exit (на всякий случай)
+        try{ navigator.app && navigator.app.exitApp && navigator.app.exitApp(); }catch(err){}
+      }
+    }catch(err){
+      console.error('backHandler error', err);
+      try{ navigator.app && navigator.app.exitApp && navigator.app.exitApp(); }catch(e){}
+    }
+  }
+
+  // Привязываем корректно — если Cordova доступен, используем deviceready -> backbutton.
+  if(window.cordova){
+    document.addEventListener('deviceready', function(){
+      document.addEventListener('backbutton', backHandler, false);
+      console.log('backHandler attached (Cordova deviceready).');
+    }, false);
+  } else {
+    // Веб-отладка: Esc эмулирует "назад" - чтобы можно было тестировать в браузере
+    document.addEventListener('keydown', function(e){
+      if(e.key === 'Escape') backHandler(e);
+    });
+    console.log('Cordova not found — Esc will emulate back in browser.');
+  }
+})();
+</script>
+<script>
+(function(){
+  // элементы
+  const bpmBtn = document.getElementById('bpmBtn');
+  const bpmModal = document.getElementById('bpmModal');
+  const bpmTapBtn = document.getElementById('bpmTapBtn');
+  const bpmCancelBtn = document.getElementById('bpmCancelBtn');
+  const bpmSetBtn = document.getElementById('bpmSetBtn');
+  const bpmValueEl = document.getElementById('bpmValue');
+
+  let taps = [];
+
+  function openBpmModal(){
+    taps = [];
+    bpmValueEl.textContent = '—';
+    if (bpmModal) bpmModal.style.display = 'flex';
+    // allow Space key to tap while modal open
+    document.addEventListener('keydown', spaceTapHandler);
+  }
+  function closeBpmModal(){
+    if (bpmModal) bpmModal.style.display = 'none';
+    document.removeEventListener('keydown', spaceTapHandler);
+  }
+
+  function spaceTapHandler(e){
+    if (e.code === 'Space') { e.preventDefault(); handleTap(); }
+  }
+
+  function handleTap(){
+    const now = Date.now();
+    taps.push(now);
+    // keep only taps within last 10 sec (from last tap)
+    const last = taps[taps.length - 1];
+    taps = taps.filter(t => (last - t) <= 10000);
+
+    if (taps.length < 2){
+      bpmValueEl.textContent = '—';
+      return;
+    }
+
+    // compute average interval
+    const diffs = [];
+    for (let i = 1; i < taps.length; i++) diffs.push(taps[i] - taps[i-1]);
+    const avg = diffs.reduce((a,b) => a + b, 0) / diffs.length;
+    const bpm = Math.round(60000 / avg);
+    bpmValueEl.textContent = bpm;
+  }
+
+  // привязки (guard на существование)
+  if (bpmBtn) bpmBtn.addEventListener('click', (e)=>{ e.stopPropagation(); openBpmModal(); });
+  if (bpmTapBtn) bpmTapBtn.addEventListener('click', (e)=>{ e.stopPropagation(); handleTap(); });
+  if (bpmCancelBtn) bpmCancelBtn.addEventListener('click', (e)=>{ e.stopPropagation(); closeBpmModal(); });
+
+  if (bpmSetBtn) bpmSetBtn.addEventListener('click', (e)=>{
+    e.stopPropagation();
+    const v = parseInt(bpmValueEl.textContent, 10);
+    if (!isNaN(v) && v > 0){
+      // сохраняем bpm в текущую песню
+      const song = (typeof currentSongId !== 'undefined') ? songs.find(s => s.id === currentSongId) : null;
+      if (!song) {
+        alert('Сначала выберите список.');
+      } else {
+        song.bpm = String(v);
+        try{ save(); }catch(e){ console.warn('save error', e); }
+        try{ renderCnt(); }catch(e){ console.warn('renderCnt error', e); }
+      }
+    } else {
+      alert('Вы не натапали BPM. Понажимайте на большую кнопку, пожалуйста.');
+    }
+    closeBpmModal();
+  });
+
+  // При закрытии модалок глобальным closeModal(): если у тебя есть механика закрытия через overlay,
+  // можно добавить listener чтобы BPM закрывался тоже — безопасно:
+  try {
+    // перехватим глобальный closeModal (если он есть)
+    if (typeof closeModal === 'function') {
+      const origClose = closeModal;
+      closeModal = function(){
+        try{ bpmModal.style.display = 'none'; }catch(e){}
+        document.removeEventListener('keydown', spaceTapHandler);
+        return origClose();
+      };
+    }
+  } catch(e){ /* noop */ }
+
+})();
+</script>
+<script>
+  // ========== 28tasks: hiding editor UI, add top "Add task" button, hide header, extend safe behavior ==========
+  document.addEventListener("DOMContentLoaded", () => {
+
+    // 1) НЕ удаляем элементы (remove) — оставляем в DOM, но прячем их, чтобы скрипты работали.
+    const maybe = id => document.getElementById(id);
+    const topBtn = maybe("addBlockTopBtn");
+    if (topBtn) topBtn.style.display = "none";
+    const bottomBtn = maybe("addBlockBottomBtn");
+    if (bottomBtn) bottomBtn.style.display = "none";
+
+    // Скрываем сам редактор отрывков и мета-блок (в DOM остаются)
+    const blocks = maybe("blocksContainer");
+    if (blocks) blocks.style.display = "none";
+    const meta = maybe("songMetaContainer");
+    if (meta) meta.style.display = "none";
+
+    // 2) Убираем надпись "Задачи" (если хочешь совсем убрать — закомментируй вторую строку и оставь только .style.display = 'none')
+    const th = maybe("tasksHeader");
+    if (th) {
+      // полностью скрыть:
+      th.style.display = "none";
+      // если хочешь, вместо скрытия можно оставить пустой текст:
+      // th.textContent = '';
+    }
+
+    // 3) Добавляем сверху кнопку "Добавить задачу" — симметрично нижней.
+    // Если куда-то уже вставлена toolbar-панель, используем её; иначе вставим перед tasksList.
+    const toolbar = maybe("tasksToolbar");
+    const tasksList = maybe("tasksList");
+    if (toolbar) {
+      toolbar.style.display = "flex";
+      toolbar.style.gap = "8px";
+      toolbar.style.alignItems = "center";
+      // создаём кнопку (если ещё нет)
+      if (!document.getElementById("addTaskTopList")) {
+        const topAdd = document.createElement("button");
+        topAdd.id = "addTaskTopList";
+        topAdd.className = "small-btn add";
+        topAdd.innerHTML = '<span class="material-symbols-outlined">add_circle</span> Добавить задачу';
+        // Стили подгон — можно убрать если конфликтует
+        topAdd.style.display = "inline-block";
+        toolbar.appendChild(topAdd);
+
+        // Когда нажали — добавляем задачу В НАЧАЛО списка (unshift)
+        topAdd.addEventListener("click", () => {
+          // songs, currentSongId, save(), renderCnt() уже есть в оригинале
+          const song = (typeof songs !== 'undefined') ? songs.find(s => s.id === currentSongId) : null;
+          if (!song) return;
+          const t = { id: uid('t'), text: 'Новая задача', done: false, subtasks: [] };
+          song.tasks = song.tasks || [];
+          song.tasks.unshift(t); // <-- добавляем в начало
+          save();
+          renderCnt();
+        });
+      }
+    } else if (tasksList) {
+      // нет toolbar — добавим кнопку прямо перед tasksList
+      if (!document.getElementById("addTaskTopList")) {
+        const topAdd = document.createElement("button");
+        topAdd.id = "addTaskTopList";
+        topAdd.className = "small-btn add";
+        topAdd.innerHTML = '<span class="material-symbols-outlined">add_circle</span> Добавить задачу';
+        topAdd.style.display = "inline-block";
+        tasksList.parentNode.insertBefore(topAdd, tasksList);
+
+        topAdd.addEventListener("click", () => {
+          const song = (typeof songs !== 'undefined') ? songs.find(s => s.id === currentSongId) : null;
+          if (!song) return;
+          const t = { id: uid('t'), text: 'Новая задача', done: false, subtasks: [] };
+          song.tasks = song.tasks || [];
+          song.tasks.unshift(t);
+          save();
+          renderCnt();
+        });
+      }
+    }
+
+    // 4) Гарантия: если где-то в коде пытаются показать/скрыть заголовок, дадим при первом рендере корректный вид.
+    // (renderCnt() сам контролирует видимость, но мы скрыли заголовок намеренно — оставляем это состояние)
+    // Ничего больше не трогаем — всё остальное пусть делает оригинальный код.
+    // --- Перехват рендера: скрываем лишние элементы каждый раз ---
+    const origRenderCnt = typeof renderCnt === "function" ? renderCnt : null;
+    if (origRenderCnt) {
+      window.renderCnt = function(...args) {
+        origRenderCnt.apply(this, args);
+        // прячем заголовок "Задачи"
+        const th = document.getElementById("tasksHeader");
+        if (th) th.style.display = "none";
+        // прячем кнопки "Новый отрывок"
+        const topBtn = document.getElementById("addBlockTopBtn");
+        if (topBtn) topBtn.style.display = "none";
+        const bottomBtn = document.getElementById("addBlockBottomBtn");
+        if (bottomBtn) bottomBtn.style.display = "none";
+      }
+    }
+  });
+</script>
+
+
+</body>
+</html>
